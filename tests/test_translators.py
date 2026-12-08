@@ -1,6 +1,7 @@
 #!/bin/env python
 
 import pickle
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -188,6 +189,29 @@ class TestPolly(TestTranslator):
         # node.transform(TrEnum.INTERCHANGE)
         # print(node.yaml_str)
         translator.generate_code(str(input_path), "/tmp/output.ll", [])
+
+    def _compile_to_bitcode(self, source: Path, outdir: Path) -> Path:
+        bitcode = outdir / source.with_suffix(".bc").name
+        cmd = ["clang", "-O0", "-Xclang", "-disable-O0-optnone", "-c", "-emit-llvm"]
+        subprocess.run([*cmd, str(source), "-o", str(bitcode)], check=True)
+        return bitcode
+
+    def test_bitcode_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outdir = Path(tmp)
+            source = self.examples / "inputs/depnodep.c"
+            bitcode = self._compile_to_bitcode(source, outdir)
+            translator = Polly()
+            translator.set_source(bitcode, [])
+            self.assertGreater(len(translator.scops), 0)
+            translator.scops[0].schedule_tree[1].transform(TrEnum.INTERCHANGE)
+            self.assertTrue(translator.legal())
+            requested = outdir / "transformed.bc"
+            output = translator.generate_code(str(bitcode), requested, [])
+            self.assertEqual(output, requested)
+            self.assertFalse(requested.with_suffix(".o").exists())
+            dis = ["llvm-dis", str(output), "-o", "/dev/null"]
+            self.assertEqual(subprocess.run(dis).returncode, 0)
 
     def test_pickle_roundtrip(self):
         self._test_pickle_roundtrip(Polly("clang"))

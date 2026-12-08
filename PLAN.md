@@ -71,3 +71,13 @@ Follow-ups:
       - Then re-check whether the other five `>>> OK <<<` polly-llvm21 winners with a non-positive `scale`
         (gemm mt, gesummv mt, covariance st, syrk st, plus heat-3d) are also invalid — `scale 0` on a
         dependence-free band is legal, so they need the check sweep to classify.
+
+Bitcode support for the Polly translator (branch `add-bc-support`):
+
+- [x] `Polly` accepts a `.bc` source: `_get_pre_polly_bc` skips the compiler and canonicalises the given
+      bitcode directly.
+- [x] `Polly.generate_code` on a `.bc` source returns the jscop-import output (`post_polly.bc`) copied to
+      the requested path — no `opt -O3`, no `llc`. C/Fortran sources still go through `opt -O3` + `llc`.
+- [x] Regression test `tests.test_translators.TestPolly.test_bitcode_source` (passes locally).
+      - The input `.bc` must be built with `-O0 -Xclang -disable-O0-optnone`; `options` are ignored for it.
+- [x] Commit.

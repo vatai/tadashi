@@ -426,16 +426,26 @@ class Polly(Translator):
             cmd += ["-polly-codegen"]
         return cmd
 
-    def _get_pre_polly_bc(self, options: list[str]) -> Path:
-        pre_polly_bc = self.tmpdir / self.source.with_suffix(".pre_polly.bc").name
-        if pre_polly_bc.exists():
-            return pre_polly_bc
+    def _source_is_bitcode(self) -> bool:
+        return self.source.suffix == ".bc"
+
+    def _compile_to_O0_bc(self, options: list[str]) -> Path:
         compile_O0_bc = self.tmpdir / self.source.with_suffix(".O0.bc").name
         compiler_opts = self._compiler_options()
         # *options befor *compiler_opts is IMPORTANT!
         compile_cmd = [self.compiler, *options, *compiler_opts, "-c", "-emit-llvm"]
         compile_cmd += [str(self.source), "-o", str(compile_O0_bc)]
         self._run(compile_cmd, "compiling with O0")
+        return compile_O0_bc
+
+    def _get_pre_polly_bc(self, options: list[str]) -> Path:
+        pre_polly_bc = self.tmpdir / self.source.with_suffix(".pre_polly.bc").name
+        if pre_polly_bc.exists():
+            return pre_polly_bc
+        if self._source_is_bitcode():
+            unoptimised_bc = self.source
+        else:
+            unoptimised_bc = self._compile_to_O0_bc(options)
         if self.new_pm:
             # `-polly-canonicalize` did two things which are now split: the
             # LLVM canonicalisation below (a transcription of Polly's
@@ -450,7 +460,7 @@ class Polly(Translator):
             ]
         else:
             opt_cmd = ["opt", *self.polly_load, "-polly-canonicalize"]
-        opt_cmd += [str(compile_O0_bc), f"-o={str(pre_polly_bc)}"]
+        opt_cmd += [str(unoptimised_bc), f"-o={str(pre_polly_bc)}"]
         self._run(opt_cmd, "running pre polly opt passes")
         return pre_polly_bc
 
@@ -577,11 +587,11 @@ class Polly(Translator):
     def _import_jscops(self, options: list[str]) -> Path:
         input_path = str(self._get_pre_polly_bc(options))
         post_polly_name = self.source.with_suffix(".post_polly.bc").name
-        post_polly_bc = str(self.tmpdir / post_polly_name)
+        post_polly_bc = self.tmpdir / post_polly_name
 
         polly_cmd = self._polly_cmd(
             input_path,
-            post_polly_bc,
+            str(post_polly_bc),
             passes=["-polly-import-jscop"],
             phases=[
                 "prepare",
@@ -595,13 +605,14 @@ class Polly(Translator):
             flags=["-disable-polly-legality", "-polly-parallel-force"],
         )
         self._run(polly_cmd, "importing jscops")
+        return post_polly_bc
 
+    def _optimise_bc(self, post_polly_bc: Path) -> Path:
         output = self.tmpdir / self.source.with_suffix(".bc").name
-
         opt_cmd = [
             "opt",
             "-O3",  # this should be a sanitized version of `*options`
-            post_polly_bc,
+            str(post_polly_bc),
             f"-o={str(output)}",
         ]
         self._run(opt_cmd, "running opt after jscops import")
@@ -616,7 +627,13 @@ class Polly(Translator):
             backup_path = jscop_path.with_suffix(jscop_path.suffix + ".bak")
             shutil.copy2(jscop_path, backup_path)
             self._update_jscop(jscop_path, scop_idx)
+        if self._source_is_bitcode():
+            return self._emit_bc(output_path, options)
         return self._compile_to_obj(output_path, options)
+
+    def _emit_bc(self, output_path: Path, options: list[str]) -> Path:
+        shutil.copy2(self._import_jscops(options), output_path)
+        return output_path
 
     @cython.cfunc
     def _update_jscop(self, jscop_path: Path, scop_idx: int):
@@ -638,7 +655,7 @@ class Polly(Translator):
 
     def _compile_to_obj(self, output: Path, options: list[str]):
         output_path = Path(output).with_suffix(".o")
-        input_path = str(self._import_jscops(options))
+        input_path = str(self._optimise_bc(self._import_jscops(options)))
         cmd = ["llc", "-O3", "-relocation-model=pic", "--filetype=obj"]
         cmd += [input_path, f"-o={str(output_path)}"]
         self._run(cmd, "generating assembly")
