@@ -842,6 +842,9 @@ _not_carried_by_outer_loops(__isl_take isl_set *delta, isl_size depth) {
 static bool
 _band_carries_no_dep(__isl_keep isl_schedule_node *band,
                      __isl_keep isl_union_map *dep) {
+  // A scop built from Polly's jscop has no dependences (nullptr).
+  if (!dep || isl_union_map_is_empty(dep) != isl_bool_false)
+    return true;
   isl_union_set *deltas = _deltas_at_band(band, dep);
   if (isl_union_set_is_empty(deltas) == isl_bool_true) {
     isl_union_set_free(deltas);
@@ -869,18 +872,28 @@ _is_pragma_mark(__isl_keep isl_schedule_node *node) {
   return is_pragma;
 }
 
+/* The node a (possibly stacked) mark applies to. */
+static __isl_give isl_schedule_node *
+_marked_node(__isl_keep isl_schedule_node *mark) {
+  isl_schedule_node *node = isl_schedule_node_get_child(mark, 0);
+  while (isl_schedule_node_get_type(node) == isl_schedule_node_mark)
+    node = isl_schedule_node_child(node, 0);
+  return node;
+}
+
 /* Every pragma (parallel or vector) promises the compiler that the iterations
- * of the marked loop are independent. */
+ * of the marked loop are independent. A pragma which lost its loop (e.g. a
+ * split moved a sequence between the mark and the band) is illegal, because
+ * the generated code would silently lack it. */
 isl_bool
 ccScop::_pragma_is_legal(__isl_keep isl_schedule_node *node, void *user) {
   ccScop *scop = (ccScop *)user;
   if (not _is_pragma_mark(node))
     return isl_bool_true;
-  isl_schedule_node *band = isl_schedule_node_get_child(node, 0);
-  bool legal = true;
-  if (isl_schedule_node_get_type(band) == isl_schedule_node_band)
-    for (isl_union_map *dep : {scop->dep_flow, scop->war, scop->waw})
-      legal = legal and _band_carries_no_dep(band, dep);
+  isl_schedule_node *band = _marked_node(node);
+  bool legal = isl_schedule_node_get_type(band) == isl_schedule_node_band;
+  for (isl_union_map *dep : {scop->dep_flow, scop->war, scop->waw})
+    legal = legal and _band_carries_no_dep(band, dep);
   isl_schedule_node_free(band);
   return legal ? isl_bool_true : isl_bool_false;
 }

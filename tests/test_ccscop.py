@@ -6,6 +6,7 @@ import sys
 import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
+from subprocess import run
 from typing import Optional
 
 import tadashi
@@ -148,6 +149,37 @@ class TestCcScop(unittest.TestCase):
         # Moves the dependence carrying loop right below the pragma.
         self.assertFalse(scop.schedule_tree[2].transform(TrEnum.INTERCHANGE))
 
+    @staticmethod
+    def _split_parallel_scop():
+        """Nest `(t, i)` of 3 statements, the dependence `S_0 -> S_1` is
+        carried by `i`; sequence at node 3."""
+        app = Simple("tests/split_parallel.c", Pet())
+        return app, app.scops[0]
+
+    def test_parallel_on_split_branch_ignores_filtered_statements(self):
+        for split in [[TrEnum.SPLIT, 1], [TrEnum.FULL_SPLIT]]:
+            app, scop = self._split_parallel_scop()
+            tree = scop.schedule_tree
+            self.assertFalse(tree[2].transform(TrEnum.SET_PARALLEL, 0))
+            scop.reset()
+            self.assertTrue(scop.schedule_tree[3].transform(*split))
+            # Node 4 is the `i` loop of `S_0` alone.
+            self.assertTrue(scop.schedule_tree[4].transform(TrEnum.SET_PARALLEL, 0))
+
+    def test_parallel_orphaned_by_split_is_illegal(self):
+        for split in [[TrEnum.SPLIT, 1], [TrEnum.FULL_SPLIT]]:
+            app, scop = self._split_parallel_scop()
+            self.assertTrue(scop.schedule_tree[1].transform(TrEnum.INTERCHANGE))
+            self.assertTrue(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
+            # Moves the sequence between the mark and its band.
+            self.assertFalse(scop.schedule_tree[4].transform(*split))
+
+    def test_stacked_parallel_marks_stay_legal(self):
+        app, scop = self._depnodep_scop()
+        self.assertTrue(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
+        self.assertTrue(scop.schedule_tree[3].transform(TrEnum.SET_PARALLEL, 0))
+        self.assertEqual(scop.schedule_tree[3].node_type, NodeType.MARK)
+
     def test_fuse_consumes_the_fused_bands(self):
         app = Simple("tests/test_partial_fuse.c", Pet())
         scop = app.scops[0]
@@ -193,6 +225,41 @@ class TestCcScop(unittest.TestCase):
     def test_legality_new(self):
         app = Polybench("gemm")
         self.assertTrue(app.legal)
+
+
+class TestInvariants(unittest.TestCase):
+    """Every valid transformation runs, and the legal ones keep the
+    generated code free of warnings and the output of the program
+    unchanged."""
+
+    ARG_RANGE = (-2, 3)
+
+    def _output(self, app: Simple) -> bytes:
+        self.addCleanup(app.output_binary.unlink, missing_ok=True)
+        flags = ["-Wall", "-Wno-unknown-pragmas"]  # `#pragma scop` is unknown
+        compiled = run(app.compile_cmd("") + flags, capture_output=True)
+        self.assertEqual(compiled.stderr.decode(), "")
+        return run(app.run_cmd(), capture_output=True, check=True).stdout
+
+    @classmethod
+    def _candidates(cls, scop):
+        """All valid `(node_idx, transformation, args)` of the original `scop`."""
+        for node_idx, node in enumerate(scop.schedule_tree):
+            for tr in node.available_transformations:
+                for args in node.get_args(tr, *cls.ARG_RANGE):
+                    if node.valid_args(tr, *args):
+                        yield node_idx, tr, args
+
+    def test_valid_transformations(self):
+        app = Simple("tests/fuzz.c", Pet())
+        expected = self._output(app)
+        self.assertEqual(len(app.scops), 3)
+        for scop_idx, scop in enumerate(app.scops):
+            for node_idx, tr, args in list(self._candidates(scop)):
+                with self.subTest(scop=scop_idx, node=node_idx, tr=tr, args=args):
+                    if scop.schedule_tree[node_idx].transform(tr, *args):
+                        self.assertEqual(self._output(app.generate_code()), expected)
+                scop.reset()
 
 
 class TestCtadashiLLVM(unittest.TestCase):

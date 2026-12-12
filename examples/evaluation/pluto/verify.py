@@ -11,6 +11,7 @@ runtime against the original and against the default `polycc` output
 import argparse
 import os
 import re
+import sys
 from pathlib import Path
 from subprocess import run
 
@@ -109,7 +110,8 @@ def runtimes(apps: dict, threads: int, repeat: int) -> dict:
     return {name: app.measure(repeat, env=env) for name, app in apps.items()}
 
 
-def verify(benchmark: str, args: argparse.Namespace) -> dict:
+def build_apps(benchmark: str, args: argparse.Namespace) -> tuple:
+    """The transformed scop and the apps to compare, by name."""
     options = [f"-D{args.dataset}_DATASET", "-O3", "-fopenmp"]
     original = Polybench(benchmark, compiler_options=options)
     scop = original.scops[0]
@@ -118,6 +120,18 @@ def verify(benchmark: str, args: argparse.Namespace) -> dict:
     apps = {"original": original, "tadashi": transformed}
     if args.pluto_dir and (pluto := pluto_app(args.pluto_dir, original)):
         apps["pluto"] = pluto
+    return scop, apps
+
+
+def remove_binaries(apps: dict):
+    """Nothing compiled may stay in the polybench submodule or `--pluto-dir`."""
+    for app in apps.values():
+        for suffix in ["", ".dump"]:  # ".dump" is left by `dump_arrays`
+            Path(f"{app.output_binary}{suffix}").unlink(missing_ok=True)
+
+
+def check(scop, apps: dict, args: argparse.Namespace) -> dict:
+    original, transformed = apps["original"], apps["tadashi"]
     for app in apps.values():
         app.compile()  # a binary left by an earlier run may be stale
     report = {
@@ -130,12 +144,26 @@ def verify(benchmark: str, args: argparse.Namespace) -> dict:
     return report
 
 
+def verify(benchmark: str, args: argparse.Namespace) -> dict:
+    scop, apps = build_apps(benchmark, args)
+    try:
+        return check(scop, apps, args)
+    finally:
+        remove_binaries(apps)
+
+
 def main():
     args = parse_args()
+    failed = []
     for benchmark in args.benchmarks:
+        report = verify(benchmark, args)
         print(benchmark)
-        for check, result in verify(benchmark, args).items():
-            print(f"  {check}: {result}")
+        for name, result in report.items():
+            print(f"  {name}: {result}")
+        if not (report["legal"] and report["same output"]):
+            failed.append(benchmark)
+    if failed:
+        sys.exit(f"FAILED (illegal or different output): {', '.join(failed)}")
 
 
 if __name__ == "__main__":

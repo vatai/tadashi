@@ -76,22 +76,16 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      4. **Do NOT add `SET_VECTOR`:** empirically proven no-op for Pluto's pragmas and no benefit for `#pragma GCC ivdep` on GCC.
      5. **Defer unroll-and-jam:** finish Groups A2/B/C/D and review full 29-kernel benchmark numbers before deciding whether `TILE_1D(f)` + `INTERCHANGE` + `SET_LOOP_OPT(UNROLL)` (or ISL `isolate`) is worth pursuing.
 
-3. `[~]` **Fix existing transformation, legality, and verification-harness bugs.**
+3. `[x]` **Fix existing transformation, legality, and verification-harness bugs.**
    - `[x]` Committed in `a896a9e`: `tadashi_fuse` deletes consumed child bands (`test_fuse_consumes_the_fused_bands`); `ccScop::check_legality()` always runs sequential checks, walks all `pragma_*` marks, and checks prefix-aware band legality (`4` new tests + updated `test_transformation_list`).
-   - `[ ]` **Fix `_deltas_at_band` to respect ancestor `FILTER` constraints** (`tadashi/src/ccscop.cc`):
-     - Replace `isl_schedule_node_get_prefix_schedule_union_map(band)` with `isl_schedule_node_get_prefix_schedule_relation(band)` so statements/iterations filtered out by an ancestor `FILTER` (e.g., after `SPLIT`, which does not intersect the band's `mupa`) do not cause false-negative legality rejections.
-     - Add a regression test in `tests/test_ccscop.py`: `SPLIT` a loop nest with a cross-statement dependence, then `SET_PARALLEL` on a split branch whose remaining statement has no self-dependence (must return `True`; verify it failed before the fix).
-   - `[ ]` **Fix `_pragma_is_legal` for non-band / stacked marks** (`tadashi/src/ccscop.cc`):
-     - Do not silently return `isl_bool_true` when a `pragma_*` mark's child is not a `BAND`.
-     - If the child is another mark, unwrap through nested marks (or reject stacked marks cleanly); if the underlying target is not a `BAND` (e.g., `SET_PARALLEL` followed by `FULL_SPLIT` or `SPLIT`, leaving `MARK -> SEQUENCE`), return `isl_bool_false` so orphaned marks are caught instead of silently dropped or crashing `after_mark`.
-     - Add a negative regression test in `tests/test_ccscop.py` (e.g., `SET_PARALLEL` followed by `FULL_SPLIT` / `SPLIT` must be illegal, or `MARK` invalidated accordingly).
-   - `[ ]` **Guard `_band_carries_no_dep` against null `dep`** (`tadashi/src/ccscop.cc`):
-     - Add `if (!dep || isl_union_map_is_empty(dep) != isl_bool_false) return true;` at the start of `_band_carries_no_dep` so it matches `_check_legality` for `Polly`-constructed `ccScop`s (`dep_flow == war == waw == nullptr`).
-   - `[ ]` **Clean up `examples/evaluation/pluto/verify.py`:**
-     - Make `main()` exit with a non-zero status code if any benchmark fails `legal` or `same output`.
-     - Avoid leaving compiled binaries (`original` and `.dump` binaries from `dump_arrays()`) behind in the `examples/polybench` submodule or `pluto-dir` (clean them up in a `finally` block or compile into a temporary directory).
-   - `[ ]` **Add a lightweight invariant/fuzz test in `tests/test_ccscop.py`:**
-     - On a small set of test inputs (a dependent nest, a 0-param loop, a nested sequence, and a multi-scop file), exercise `available_transformations` + `get_args` across valid transformations, checking that no exceptions/aborts occur and that legal transformed schedules compile cleanly (`-Wall`) and preserve program semantics.
+   - `[x]` **`_deltas_at_band` and ancestor `FILTER`s: not a bug, no code change.** The reported false negative could not be reproduced: `SPLIT` and `FULL_SPLIT` already restrict the band's partial schedule to the statements of the branch (see the schedule tree after `SPLIT` on `tests/split_parallel.c`), and `isl_schedule_node_get_prefix_schedule_union_map` differs from `..._relation` only for extension nodes, which Tadashi never creates. `test_parallel_on_split_branch_ignores_filtered_statements` (`SPLIT` and `FULL_SPLIT`, cross-statement dependence carried by the split loop, `SET_PARALLEL` on the branch without self-dependence returns `True`) passes on `a896a9e` already and is kept as a regression test.
+   - `[x]` **`_pragma_is_legal` for non-band / stacked marks:** a `pragma_*` mark is unwrapped through nested marks (`_marked_node`) and is illegal if its target is not a `BAND`. Before: `SET_PARALLEL` followed by `SPLIT`/`FULL_SPLIT` left `MARK -> SEQUENCE`, reported `legal == True` and the pragma was silently missing from the generated code. Tests: `test_parallel_orphaned_by_split_is_illegal` (fails on `a896a9e`), `test_stacked_parallel_marks_stay_legal`.
+   - `[x]` **`_band_carries_no_dep` guards against a null / empty `dep`** (`Polly`-constructed `ccScop`s).
+   - `[x]` **`examples/evaluation/pluto/verify.py`:** exits non-zero (listing the benchmarks) if any is not `legal` or has a different output; all binaries (including `.dump`) are removed in a `finally` block. Checked with `--dataset SMALL` on the 7 recipes: all legal, same output, `git status` of `examples/polybench` unchanged by the run.
+   - `[x]` **Invariant/fuzz test** `tests.test_ccscop.TestInvariants` on `tests/fuzz.c` (3 scops: dependent nest, 0-param loop, nested sequence): all 281 valid `(node, transformation, args)` of `available_transformations` + `get_args(-2, 3)` run without exception; the 210 legal ones compile without `-Wall` warnings and print the same output as the original (15 s). `FUSE`/`FULL_FUSE` are not valid anywhere in this input and hence not covered.
+   - Observations (local machine: Ubuntu, Python 3.12, gcc, isl of `third_party/opt`):
+     - Suite: 81 tests, 5 skipped, 3 failures (`test_partial_shift_val`, `test_partial_shift_var`, `test_scale`) which fail identically on `a896a9e`: the isl in `third_party/opt` prints different (equivalent) loop bounds than the expectations.
+     - `[ ]` **Open, needs a decision:** `verify.py` reports new `-Wunused-variable` warnings on all 7 recipes (`i`, `j`, `k`, ... of the original kernel are declared at function scope and no longer used). This contradicts verification criterion 2; removing them means changing codegen (dropping declarations outside the scop), which needs approval.
 
 4. `[ ]` **Implement the approved schedule-expressiveness additions.**
    - `[ ]` **`TrEnum.SWAP(idx1, idx2)`** (`transformations.{c,h}`, `transformations.pxd`, `_tr_wrappers.py`, `scop.py`, `__init__.py`):
