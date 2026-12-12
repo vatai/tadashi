@@ -1,6 +1,6 @@
 # Goal
 
-Recreate Pluto's polyhedral optimization and code-generation capabilities cleanly in Tadashi so that, across the convertible PolyBench benchmarks (all 29; `adi.c` is out of scope), Tadashi can express Pluto's schedules, emit sound parallel/vectorization pragmas and unroll-and-jam, and generate clean, correct C code with equivalent semantics and comparable performance.
+Recreate Pluto's polyhedral optimization and code-generation capabilities cleanly in Tadashi so that, across the convertible PolyBench benchmarks (all 29; `adi.c` is out of scope), Tadashi can express Pluto's schedules, emit sound parallel pragmas (and unroll-and-jam if warranted by performance), and generate clean, correct C code with equivalent semantics and comparable performance.
 
 # Specification
 
@@ -9,7 +9,7 @@ Recreate Pluto's polyhedral optimization and code-generation capabilities cleanl
 - If `pjsub` is on `PATH`, you are on the Fugaku supercomputer: execute build/test/benchmark workloads on compute nodes via launch scripts. Keep Fugaku-specific code strictly in launch scripts; Python code must contain no Fugaku-specific logic. On Fugaku, login nodes do not share `/tmp` with compute nodes.
 - The paper corresponding to the project is in `paper/`. Do not modify `paper/` unless explicitly asked.
 - Always work on branch `recreating-pluto-2` (never commit to `main`). After completing each step, summarize results, observations, and conclusions in a proposed commit message and wait for user confirmation before committing (unless explicitly instructed otherwise).
-- Do not commit generated `*.pluto.c` reference files, binaries, build outputs, or temporary artifacts.
+- Do not commit generated `*.pluto.c` reference files, binaries, build outputs, or temporary artifacts. Do not leave compiled binaries inside the `examples/polybench` submodule.
 - Keep `PLAN.md` updated as work progresses (update `# Plan/Steps` only; `# Goal` and `# Specification` are static unless explicitly changed by the user).
 
 ## Verification Criteria (No Disassembly-Identity Chasing)
@@ -18,23 +18,22 @@ Do **not** use GCC `objdump -d` disassembly equality (`compare_asm.sh`) as a tar
 
 1. **Schedule & structural equivalence:** Compare transformed polyhedral schedules (`isl_union_map` / schedule tree) and loop structure against Pluto (`polycc` **default** flags, not just `--nounrolljam`).
 2. **Functional correctness:** Generated C code compiles cleanly (`-Wall`, no new unused-variable warnings) and produces identical outputs to the original PolyBench kernel (`-DPOLYBENCH_DUMP_ARRAYS`).
-3. **Pragma & legality soundness:** Every parallel and vectorization pragma must be backed by a verified polyhedral legality check (including negative tests proving illegal transformations/pragmas are rejected).
+3. **Pragma & legality soundness:** Every parallel pragma must be backed by a verified polyhedral legality check (including negative tests proving illegal transformations/pragmas are rejected).
 4. **Performance parity:** Compare runtime of Tadashi-generated binaries against default `polycc` (and original) on PolyBench (single-threaded and multi-threaded).
 
-## Engineering Guardrails (Mandatory — See `review.md`)
+## Engineering Guardrails (Mandatory)
 
-- **Minimal, principled changes:** Do not add new source files, functions, or `TrEnum` transformations without first proving a concrete capability gap and getting approval. Never add speculative checks without proof of a failure.
+- **Minimal, principled changes:** Do not add new source files, functions, or `TrEnum` transformations beyond what is approved below without first proving a concrete capability gap and getting approval. Never add speculative checks without proof of a failure.
 - **No CLooG-cosmetic hacks in `codegen.c`:** Do **not** implement `reorder_minmax_args`, `alphabetical_params`, `isl_options_set_ast_build_prefer_pdiv(ctx, 0)`, unconditional top-of-scop `int _tadashi_*; int lbp, ubp; register int lbv, ubv;` declarations, or `lbp/ubp`/`lbv/ubv` hoisting unless proven necessary for correctness or measured runtime performance. Keep Tadashi's C99 block-scoped `for (int _tadashi_k = ...)` iterators (which are already thread-private inside `#pragma omp parallel for`).
-- **No bogus or unsound `TrEnum` entries:** Do **not** add `LIMIT_PARAM`, `SET_GUARD`, `SET_GUARD_PARAM`, or `SET_PARALLEL_PRIVATE`. Every `TrEnum` transformation must:
+- **No bogus or unsound `TrEnum` entries:** Do **not** add `LIMIT_PARAM`, `SET_GUARD`, `SET_GUARD_PARAM`, `SET_PARALLEL_PRIVATE`, or `SET_VECTOR`. Every `TrEnum` transformation must:
   1. Be a genuine, sound, input-size-independent polyhedral or codegen transformation;
-  2. Fit Tadashi's scalar-argument `TransformInfo` contract (`valid()`, `valid_args()`, `available_args()`, `get_args()`) without introducing empty-domain / reward-hacking exploits for MCTS or evolutionary search;
+  2. Fit Tadashi's scalar-argument `TransformInfo` contract (`valid()`, `valid_args()`, `available_args()`, `get_args()`) without introducing empty-domain / reward-hacking exploits or no-op bloat for MCTS or evolutionary search;
   3. Be added to `Polly.tr_block()` in `tadashi/translators.py` if it relies on Pet codegen nodes (marks, loop opts) unsupported by Polly JSCoP export.
-- **No fake-band reordering:** Sequence reordering must reorder the `SEQUENCE` node's children directly (e.g., pairwise child swap or genuine sequence permutation), never by inserting a constant-valued `BAND` node above the sequence, and never by serializing Python lists as comma-separated strings across Cython.
+- **No fake-band reordering:** Sequence reordering must reorder the `SEQUENCE` node's children directly, never by inserting a constant-valued `BAND` node above the sequence, and never by serializing Python lists as comma-separated strings across Cython.
 - **Soundness of all marks & legality checks:**
   - `ccScop::check_legality()` must **always** check sequential legality (`_check_legality`) in addition to mark legality — never skip sequential checks when positioned at a mark.
-  - Legality checking must validate **all** parallel and vector marks anywhere in the schedule tree, so a later transformation cannot silently invalidate an earlier pragma.
-  - Vectorization (`SET_VECTOR` / SIMD pragma) must enforce loop-carried dependence legality (no flow/WAR/WAW dependences carried by the marked loop) and handle multiple marks cleanly without overwriting `isl_ast_node` annotations.
-- **No silent test regeneration:** Never regenerate existing `tests/test_*.c` expectations to mask regressions. Any intentional change to existing codegen (such as tile-loop style) requires explicit justification and user confirmation first.
+  - Legality checking must validate **all** `pragma_*` marks anywhere in the schedule tree, respecting outer `FILTER`/domain constraints (`isl_schedule_node_get_prefix_schedule_relation`) and never silently passing orphaned marks whose child is no longer a `BAND`.
+- **No silent test regeneration:** Never regenerate existing `tests/test_*.c` expectations to mask regressions. Any intentional change to existing codegen requires explicit justification and user confirmation first.
 - **Code quality:** Follow `.clang-format` for C/C++ and repo conventions for Python. Keep functions short (`< 25` lines) and single-responsibility. Use `snprintf` (never unbounded `sprintf`) and keep ISL reference-counting ownership clean and uniform.
 
 ## Scope Note
@@ -45,17 +44,15 @@ Do **not** use GCC `objdump -d` disassembly equality (`compare_asm.sh`) as a tar
 
 Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
 
-1. `[x]` **Establish baseline and verification harness.** (script uncommitted, awaiting confirmation)
-   - `[x]` Baseline on `recreating-pluto-2` @ `2d7e8437` (Arch, Python 3.14, LLVM 23.1.5, gcc): 72 tests, 5 skipped, 2 errors, both environmental:
+1. `[x]` **Establish baseline and verification harness.** (Committed in `1043cac`.)
+   - `[x]` Baseline on `recreating-pluto-2` @ `2d7e8437` (Arch, Python 3.14, LLVM 23.1.5, gcc): 72 tests, 5 skipped, 2 environmental errors:
      - `tests.test_translators.TestPolly.test_wip` writes to `/tmp/output.o` (read-only in the agent sandbox; unrelated to the code).
-     - `tests.test_apps.TestPolybench.test_end2end_polly`: with LLVM 23 Polly exports linearised accesses for gemm (`MemRef0[1100i0 + i1]`, no delinearisation of the fixed-size arrays), so Polly itself (correctly, for those accesses) rejects `FULL_SPLIT` ("JScop file contains a schedule that changes the dependences"). Not caused by Tadashi's transformations; left as is.
-   - `[x]` `polycc`: not installed on this machine and Pluto 0.13.0 does not build against LLVM 23. Built Pluto 0.13.0 in a local docker image `pluto-ref:0.13.0` (Ubuntu 22.04, clang 14; `texi2dvi` stubbed because CLooG's PDF docs need TeX). The Dockerfile is kept (gitignored) at `deps/build/pluto-out/Dockerfile` — to be added under `deps/docker/` if wanted.
-   - `[x]` Reference outputs (default flags, `--nounrolljam`, and logs with the affine transformations) are generated into the gitignored `deps/build/pluto-out/` by `deps/build/pluto-out/run.sh` (also gitignored).
-   - `[x]` Verification script `examples/evaluation/pluto/verify.py` (uncommitted): per recipe reports legality, new `-Wall` warnings vs the original, `POLYBENCH_DUMP_ARRAYS` equality, and runtimes of original / Tadashi / default `polycc` (`--pluto-dir deps/build/pluto-out --threads 1 12`). The only new warnings are the kernel's own `int i, j, k;` declared outside the scop becoming unused (Pluto's output has the same); there is no `_tadashi_*` or pragma related warning, with gcc or clang.
+     - `tests.test_apps.TestPolybench.test_end2end_polly`: with LLVM 23 Polly exports linearised accesses for gemm (`MemRef0[1100i0 + i1]`, no delinearisation of the fixed-size arrays), so Polly itself rejects `FULL_SPLIT`.
+   - `[x]` `polycc`: built Pluto 0.13.0 in local docker image `pluto-ref:0.13.0` (Ubuntu 22.04, clang 14). Dockerfile and reference outputs live in gitignored `deps/build/pluto-out/`.
+   - `[x]` Verification script `examples/evaluation/pluto/verify.py`: reports legality, new `-Wall` warnings vs original, `POLYBENCH_DUMP_ARRAYS` equality, and runtimes of original / Tadashi / default `polycc`.
 
-2. `[~]` **Audit Pluto's real capabilities across all 29 PolyBench kernels.** (audit done; proposal below awaits approval)
-   - Source: default `polycc` 0.13.0 logs (`T(S)` before/after tiling, intra-tile optimisation, tile scheduling) and outputs in `deps/build/pluto-out/`. `adi` fails to parse (as expected).
-   - **Capability matrix** (`par`/`vec` = number of `omp parallel for` / `ivdep` pragmas, `UJ` = 8x8 unroll-and-jam applied):
+2. `[x]` **Audit Pluto's real capabilities across all 29 PolyBench kernels and lock in design decisions.** (Audit committed in `1043cac`; decisions below finalized after review.)
+   - **Capability matrix** (default `polycc` 0.13.0 on 29 kernels; `UJ` = 8×8 unroll-and-jam):
 
      | Group | Kernels | What Pluto does | Expressible in Tadashi today |
      |---|---|---|---|
@@ -66,43 +63,55 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | D: scalar embedding | lu, cholesky, trisolv (and symm) | a lower-dimensional statement is placed in a deeper band at `k = j` (e.g. lu `S2: (i, j, j)`) so the whole nest is one tilable band | **No**: `FUSE` requires every fused child to start with a band |
      | E: no optimisation | durbin, ludcmp, symm, deriche | no tiling; durbin/ludcmp/symm get no pragma at all, deriche gets 2 parallel loops | Yes (identity / `SET_PARALLEL`) |
 
-   - **Vector pragmas:** Pluto emits `#pragma ivdep` + `#pragma vector always`. These are Intel pragmas: gcc and clang ignore them (`-Wunknown-pragmas`), so with the target compilers they are no-ops. Replacing them by the real `#pragma GCC ivdep` did not speed up any measured kernel (see table in step 7; often slower).
-   - **Unroll-and-jam:** real, but with gcc its effect is mixed: it slows gemm, 2mm, 3mm (about 3x), syrk, syr2k, lu and speeds up trmm, doitgen, covariance, correlation, gramschmidt (1.3-1.5x) single-threaded.
-   - **Proposal (needs approval before implementation, steps 4-6):**
-     1. New `TrEnum.SWAP(idx1, idx2)` on `SEQUENCE`/`SET`: genuine child reordering via `isl_schedule_node_insert_sequence` with the permuted filter list + `isl_schedule_node_sequence_splice_children` (the mechanism `tadashi_fuse` already uses); `available_args` = all child pairs, as for `FUSE`. Unblocks group A2.
-     2. New `TrEnum.SKEW(coeff)` on a band with a single band child: `band += coeff * child band` (`isl_schedule_node_band_shift`). Unblocks B and C (tile wavefront `T1 + T2`); works with isl's default scaled tile loops, so `tile_Nd` stays unchanged and no existing tile test changes.
-     3. Relax `FUSE`/`FULL_FUSE`: a child without a band is fused with schedule 0 (then `PARTIAL_SHIFT_VAR` places it at `k = j`), plus flattening of directly nested sequences produced by `FULL_SPLIT`. Unblocks D.
-     4. Do **not** add `SET_VECTOR`: no measured benefit with gcc, and Pluto's own pragmas are ignored by gcc/clang.
-     5. Unroll-and-jam: decide after seeing the numbers. Cheapest sound route is `TILE_1D(8)` + `INTERCHANGE` (sink the point loop) + `SET_LOOP_OPT(UNROLL)` on the point loop, which needs no new `TrEnum`, but remainder iterations become guards in the innermost loop unless full tiles are isolated (isl `isolate` AST option), which would be a new, non-trivial addition.
+   - **Empirical findings:**
+     - Pluto's `#pragma ivdep` + `#pragma vector always` are Intel pragmas ignored by GCC and Clang (`-Wunknown-pragmas`). Rewriting them to `#pragma GCC ivdep` gave no speedup (often slower; see table in Step 5).
+     - Unroll-and-jam is mixed on GCC: ~3× slower on `gemm`, `2mm`, `3mm`, slower on `syrk`, `syr2k`, `lu`; 1.3–1.5× faster on `trmm`, `doitgen`, `covariance`, `correlation`, `gramschmidt` (1T).
+   - **Approved design decisions for Steps 4–5:**
+     1. **`TrEnum.SWAP(idx1, idx2)` on `NodeType.SEQUENCE` only** (not `SET`, since `SET` children are unordered and swapping them is a search-space no-op): genuine child reordering via `isl_schedule_node_insert_sequence` with the permuted filter list + `isl_schedule_node_sequence_splice_children`; `available_args` = all `(idx1, idx2)` pairs with `idx1 < idx2`. Unblocks Group A2.
+     2. **`TrEnum.SKEW(coeff)` on a band with a single band child:** `band += coeff * child_band` via `isl_schedule_node_band_shift`. Keep ISL's default scaled tile loops (`tile_scale_tile_loops=1`) so `tile_Nd` and all existing tile tests stay unchanged. Document explicitly that with scaled tile loops, `coeff=1` produces the `(t1 + t2)` wavefront for square tiles (e.g., Pluto's `32×32`), while rectangular tiles (`s1 != s2`) skew in scaled units (`s1*t1 + coeff*s2*t2`). Unblocks Groups B and C.
+     3. **Relaxed `FUSE`/`FULL_FUSE` + safe `FULL_SPLIT` flattening:**
+        - Allow fusing a child that has no band (using schedule `0`, so `PARTIAL_SHIFT_VAR` can place it at `k = j`), **provided at least one fused child starts with a `BAND`** (never fuse two band-less children into a pointless all-zero band).
+        - In `tadashi_full_split`, flatten directly nested sequences **only when the split node itself is `isl_schedule_node_sequence`** (never splice a `SET` node into an outer `SEQUENCE`). Check and update any recipe node indices affected by the `-2` shift on nested sequences.
+        - Unblocks Group D.
+     4. **Do NOT add `SET_VECTOR`:** empirically proven no-op for Pluto's pragmas and no benefit for `#pragma GCC ivdep` on GCC.
+     5. **Defer unroll-and-jam:** finish Groups A2/B/C/D and review full 29-kernel benchmark numbers before deciding whether `TILE_1D(f)` + `INTERCHANGE` + `SET_LOOP_OPT(UNROLL)` (or ISL `isolate`) is worth pursuing.
 
-3. `[x]` **Fix existing transformation and legality bugs.** (uncommitted, awaiting confirmation)
-   - `tadashi_fuse`: `_fuse_get_filter_and_mupa` now deletes the consumed child bands (as `tadashi_full_fuse` does). Regression test `test_fuse_consumes_the_fused_bands`.
-   - `ccScop::check_legality()` rewritten: sequential legality is always checked (flow, WAR, WAW), then every `pragma_*` mark in the whole tree is validated (`isl_schedule_node_every_descendant`). A marked band is legal iff no dependence that has zero distance on all outer (prefix) schedule dimensions has a non-zero distance on the band. The check is generic over `pragma_` marks, so a future vector mark is covered by the same code.
-   - Tests in `tests/test_ccscop.py`: outer-carried dep (legal), self-carried dep (illegal), sequentially illegal schedule + parallel mark (illegal), mark invalidated by a later `INTERCHANGE` (illegal). Three of them and the fuse test fail on the old code.
-   - **Changed expectation (needs confirmation):** `test_transformation_list` asserted `app.legal == False`; the final schedule is `(j - 13, 39 - 22j + i)` with a parallel mark on the inner loop of `depnodep.c`, whose only dependence is carried by `j`. That is legal; the old verdict was the prefix-unaware false negative. The assertion is now `assertTrue`.
-   - Suite after the step: 77 tests, 5 skipped, the same 2 environmental errors as the baseline.
+3. `[~]` **Fix existing transformation, legality, and verification-harness bugs.**
+   - `[x]` Committed in `a896a9e`: `tadashi_fuse` deletes consumed child bands (`test_fuse_consumes_the_fused_bands`); `ccScop::check_legality()` always runs sequential checks, walks all `pragma_*` marks, and checks prefix-aware band legality (`4` new tests + updated `test_transformation_list`).
+   - `[ ]` **Fix `_deltas_at_band` to respect ancestor `FILTER` constraints** (`tadashi/src/ccscop.cc`):
+     - Replace `isl_schedule_node_get_prefix_schedule_union_map(band)` with `isl_schedule_node_get_prefix_schedule_relation(band)` so statements/iterations filtered out by an ancestor `FILTER` (e.g., after `SPLIT`, which does not intersect the band's `mupa`) do not cause false-negative legality rejections.
+     - Add a regression test in `tests/test_ccscop.py`: `SPLIT` a loop nest with a cross-statement dependence, then `SET_PARALLEL` on a split branch whose remaining statement has no self-dependence (must return `True`; verify it failed before the fix).
+   - `[ ]` **Fix `_pragma_is_legal` for non-band / stacked marks** (`tadashi/src/ccscop.cc`):
+     - Do not silently return `isl_bool_true` when a `pragma_*` mark's child is not a `BAND`.
+     - If the child is another mark, unwrap through nested marks (or reject stacked marks cleanly); if the underlying target is not a `BAND` (e.g., `SET_PARALLEL` followed by `FULL_SPLIT` or `SPLIT`, leaving `MARK -> SEQUENCE`), return `isl_bool_false` so orphaned marks are caught instead of silently dropped or crashing `after_mark`.
+     - Add a negative regression test in `tests/test_ccscop.py` (e.g., `SET_PARALLEL` followed by `FULL_SPLIT` / `SPLIT` must be illegal, or `MARK` invalidated accordingly).
+   - `[ ]` **Guard `_band_carries_no_dep` against null `dep`** (`tadashi/src/ccscop.cc`):
+     - Add `if (!dep || isl_union_map_is_empty(dep) != isl_bool_false) return true;` at the start of `_band_carries_no_dep` so it matches `_check_legality` for `Polly`-constructed `ccScop`s (`dep_flow == war == waw == nullptr`).
+   - `[ ]` **Clean up `examples/evaluation/pluto/verify.py`:**
+     - Make `main()` exit with a non-zero status code if any benchmark fails `legal` or `same output`.
+     - Avoid leaving compiled binaries (`original` and `.dump` binaries from `dump_arrays()`) behind in the `examples/polybench` submodule or `pluto-dir` (clean them up in a `finally` block or compile into a temporary directory).
+   - `[ ]` **Add a lightweight invariant/fuzz test in `tests/test_ccscop.py`:**
+     - On a small set of test inputs (a dependent nest, a 0-param loop, a nested sequence, and a multi-scop file), exercise `available_transformations` + `get_args` across valid transformations, checking that no exceptions/aborts occur and that legal transformed schedules compile cleanly (`-Wall`) and preserve program semantics.
 
-4. `[ ]` **Implement clean schedule-expressiveness additions.**
-   - **Band skewing / tile wavefront:** Implement a clean, general band-shift transformation (supporting outer-by-inner band skewing for tile wavefronts) with proper `valid()`, `valid_args()`, `available_args()`, and unit tests. Decide explicitly (with user approval) whether `tile_Nd` should adopt unit-step tile counters (`tile_scale_tile_loops=0, tile_shift_point_loops=0`) or expose an option so existing tile tests aren't broken silently.
-   - **Sequence reordering:** Implement genuine `SEQUENCE` child reordering (e.g., pairwise `SWAP` of two sibling filters, or a clean sequence permutation with scalar/typed Cython-to-C args and complete `available_args()` for search) without inserting dummy constant band nodes.
-   - **Distribution & flattening:** Decide and implement consistent nested-sequence behavior for `FULL_SPLIT` / `SPLIT` (handling `sequence` vs `set` safely) with focused tests.
-   - **Scalar embedding / peeling (`symm`, `durbin`, `ludcmp`):** Assess whether clean ISL schedule-tree primitives can express these without API hacks; implement if clean, otherwise document explicitly as out-of-scope.
+4. `[ ]` **Implement the approved schedule-expressiveness additions.**
+   - `[ ]` **`TrEnum.SWAP(idx1, idx2)`** (`transformations.{c,h}`, `transformations.pxd`, `_tr_wrappers.py`, `scop.py`, `__init__.py`):
+     - `valid()` requires `NodeType.SEQUENCE` with `len(children) >= 2`.
+     - `valid_args(node, idx1, idx2)` checks `0 <= idx1 < idx2 < len(children)` (or valid distinct indices consistent with `available_args`).
+     - Reorders children directly without inserting a constant band.
+     - Add positive legality, negative legality (swapping dependent loops must return `legal=False`), and file-based codegen (`tests/test_swap.c`) tests.
+   - `[ ]` **`TrEnum.SKEW(coeff)`**:
+     - `valid()` requires `NodeType.BAND` with a single `NodeType.BAND` child.
+     - Shifts parent band by `coeff * child_band` (`isl_schedule_node_band_shift`), preserving tuple id.
+     - Add positive legality, negative legality, tile-wavefront + `SET_PARALLEL` legality, and file-based codegen (`tests/test_skew.c`) tests.
+   - `[ ]` **Relaxed `FUSE` / `FULL_FUSE` and safe `FULL_SPLIT` sequence flattening**:
+     - Allow band-less child (schedule `0`) in `FUSE` / `FULL_FUSE` only when at least one fused child starts with a `BAND` (enforce in `FuseInfo` and `FullFuseInfo` as well as C assertions).
+     - Flatten nested sequences in `tadashi_full_split` only when the split node itself is `isl_schedule_node_sequence` (never `isl_schedule_node_set`).
+     - Add tests covering scalar-embedding fusion, rejecting fusing two band-less children, nested-sequence flattening, and `FULL_SPLIT` on a `SET` inside a `SEQUENCE`.
+   - `[ ]` **Cross-backend & search-space verification:**
+     - Verify `Polly.tr_block()` in `tadashi/translators.py` (confirm whether `SWAP`, `SKEW`, and relaxed `FUSE` work cleanly with Polly JSCoP export or need blocking) and re-run the Step 3 invariant/fuzz test with the new `TrEnum` entries included.
 
-5. `[ ]` **Implement sound pragma codegen (OpenMP parallel + Vectorization).**
-   - Verify that Tadashi's C99 block-scoped loop iterators (`for (int _tadashi_k = ...)`) require no hoisted iterator declarations or `private(...)` clauses for OpenMP correctness or performance across target compilers (`gcc`, `clang`, `fcc`).
-   - Implement vectorization (`SET_VECTOR` / SIMD pragma):
-     - Enforce loop-carried dependence legality (reusing prefix-aware parallel legality + innermost-loop check) in `ccScop::check_legality()`.
-     - Emit the vectorization pragma cleanly in `tadashi/src/codegen.c` using short (`< 25` lines) helper functions, safe `snprintf`, and composable mark annotations (so parallel + vector or multiple marks never clobber each other).
-     - Update `Polly.tr_block()` in `tadashi/translators.py`.
-     - Add positive and negative legality tests plus codegen tests.
-
-6. `[ ]` **Implement unroll-and-jam capability.**
-   - Design and implement unroll-and-jam cleanly (evaluate ISL strip-mining/tiling + `AstLoopType.UNROLL` on bounded point loops vs a clean codegen/schedule-tree primitive, including safe remainder handling).
-   - Verify legality, generated code readability, compile times, and `Polly.tr_block()` compatibility.
-   - Measure performance impact on representative unroll-and-jammed PolyBench kernels (`gemm`, `syrk`, `trmm`, `2mm`, `3mm`, `doitgen`) against default `polycc`.
-
-7. `[~]` **Reproduce Pluto optimizations and benchmark across all 29 PolyBench kernels.**
-   - `[x]` Group A1 (7 kernels) reproduced with the existing transformations; recipes in `verify.py`. All: `scop.legal == True`, identical dumped arrays (gcc and clang, 12 threads), no pragma/iterator warnings. Runtime in seconds, `LARGE_DATASET`, gcc `-O3 -fopenmp`, min of 3, 12-thread machine:
+5. `[~]` **Reproduce Pluto optimizations and benchmark across all 29 PolyBench kernels.**
+   - `[x]` Group A1 (7 kernels: `gemm`, `syrk`, `syr2k`, `trmm`, `mvt`, `gemver`, `doitgen`) reproduced with existing transformations; recipes in `examples/evaluation/pluto/verify.py`. All: `scop.legal == True`, identical dumped arrays (gcc and clang, 12 threads), no pragma/iterator warnings. Runtime in seconds, `LARGE_DATASET`, gcc `-O3 -fopenmp`, min of 3, 12-thread machine:
 
      | Kernel | orig 1T | Tadashi 1T | Pluto 1T | orig 12T | Tadashi 12T | Pluto 12T |
      |---|---|---|---|---|---|---|
@@ -114,8 +123,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | gemver | 0.0066 | 0.0073 | 0.0052 | 0.0078 | 0.0023 | 0.0021 |
      | doitgen | 0.165 | 0.097 | 0.086 | 0.165 | 0.103 | 0.088 |
 
-     Tadashi is at or ahead of default Pluto on gemm, syrk, syr2k, mvt, and 10-25% behind on trmm, doitgen (unroll-and-jam helps Pluto there) and gemver (1T).
-   - Effect of Pluto's unroll-and-jam and of a real vector pragma, all 29 kernels (same setup; `nounroll` = `polycc --nounrolljam`, `GCC ivdep` = `nounroll` with `#pragma ivdep` rewritten to `#pragma GCC ivdep`). Full tables: `deps/build/pluto-out/times_{st,mt}.txt`. Single-threaded excerpt:
+     Single-threaded unroll-and-jam / `#pragma GCC ivdep` comparison excerpt (`deps/build/pluto-out/times_{st,mt}.txt`):
 
      | Kernel | orig | Pluto default | nounroll | GCC ivdep |
      |---|---|---|---|---|
@@ -130,11 +138,12 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | gramschmidt | 1.333 | 0.324 | 0.445 | 0.589 |
      | doitgen | 0.189 | 0.097 | 0.132 | 0.159 |
 
-   - Unroll-and-jam is already expressible as `TILE_1D(f)` + `INTERCHANGE` (sink the point loop) + `SET_LOOP_OPT(UNROLL)`; tried on gemm: legal, but the remainder iterations become nested `if`s in the innermost loop body (no full-tile isolation).
-   - `[ ]` Groups A2, B, C, D: blocked on the proposal in step 2.
-   - `[ ]` Regression tests for representative PolyBench recipes (after the API decisions).
+   - `[ ]` Add and verify recipes in `examples/evaluation/pluto/verify.py` for Groups A2, B, C, D, and E (using `SWAP`, `SKEW`, and relaxed `FUSE` from Step 4; update any Group A1 node indices if `FULL_SPLIT` flattening shifts them).
+   - `[ ]` Re-evaluate unroll-and-jam once all 29 kernels are measured against default `polycc`; decide with user whether to implement or leave out.
+   - `[ ]` Add focused regression tests covering representative PolyBench recipes (legality + functional equivalence).
 
-8. `[ ]` **Final verification and summary.**
-   - Run the full test suite (`python -m unittest -v --locals`) and confirm zero regressions.
-   - Audit `git diff` against all `# Specification` guardrails (function length `< 25` lines, `.clang-format`, `Polly.tr_block()`, search-space soundness via `available_transformations` and `get_args`).
-   - Record final per-benchmark coverage, correctness, and performance summary against default Pluto in `PLAN.md`.
+6. `[ ]` **Final verification and summary.**
+   - `[ ]` Run the full test suite (`python -m unittest -v --locals`) and confirm zero regressions.
+   - `[ ]` Verify `git status` is clean inside `examples/polybench` (no leftover compiled binaries).
+   - `[ ]` Audit `git diff cgo..HEAD` against all `# Specification` guardrails (function length `< 25` lines, `.clang-format`, `Polly.tr_block()`, search-space soundness via `available_transformations` and `get_args`).
+   - `[ ]` Record final per-benchmark coverage, correctness, and performance summary against default Pluto in `PLAN.md`.
