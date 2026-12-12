@@ -247,6 +247,7 @@ _fuse_get_filter_and_mupa(__isl_take isl_schedule_node *node, int idx,
       isl_multi_union_pw_aff_reset_tuple_id(result->mupa, isl_dim_out);
   result->mupa =
       isl_multi_union_pw_aff_intersect_domain(result->mupa, result->filter);
+  node = isl_schedule_node_delete(node);
   node = isl_schedule_node_parent(node);
   node = isl_schedule_node_parent(node);
   tmp = isl_union_set_copy(result->filter);

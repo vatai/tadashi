@@ -11,6 +11,7 @@ from typing import Optional
 import tadashi
 from tadashi import TrEnum
 from tadashi.apps import Polybench, Simple
+from tadashi.node_type import NodeType
 from tadashi.translators import Pet
 
 HEADER = "/// TRANSFORMATION: "
@@ -115,9 +116,46 @@ class TestCcScop(unittest.TestCase):
             [3, tadashi.TrEnum.SET_PARALLEL, 1],
         ]
         scop.transform_list(transformations)
-        self.assertFalse(app.legal)
+        # The only dependence is carried by the outer loop, hence the
+        # (shifted) inner loop is parallel.
+        self.assertTrue(app.legal)
         mod_app = app.generate_code(ensure_legality=False)
         mod_app.compile()
+
+    @staticmethod
+    def _depnodep_scop():
+        """Loop nest `(j, i)` where only `j` carries a dependence."""
+        app = Simple("examples/inputs/depnodep.c", Pet())
+        return app, app.scops[0]
+
+    def test_parallel_with_outer_carried_dep_is_legal(self):
+        app, scop = self._depnodep_scop()
+        self.assertTrue(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
+
+    def test_parallel_with_self_carried_dep_is_illegal(self):
+        app, scop = self._depnodep_scop()
+        self.assertFalse(scop.schedule_tree[1].transform(TrEnum.SET_PARALLEL, 0))
+
+    def test_parallel_does_not_hide_sequential_illegality(self):
+        app, scop = self._depnodep_scop()
+        self.assertFalse(scop.schedule_tree[1].transform(TrEnum.SCALE, -1))
+        self.assertFalse(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
+
+    def test_parallel_invalidated_by_later_transformation(self):
+        app, scop = self._depnodep_scop()
+        self.assertTrue(scop.schedule_tree[1].transform(TrEnum.INTERCHANGE))
+        self.assertTrue(scop.schedule_tree[1].transform(TrEnum.SET_PARALLEL, 0))
+        # Moves the dependence carrying loop right below the pragma.
+        self.assertFalse(scop.schedule_tree[2].transform(TrEnum.INTERCHANGE))
+
+    def test_fuse_consumes_the_fused_bands(self):
+        app = Simple("tests/test_partial_fuse.c", Pet())
+        scop = app.scops[0]
+        scop.schedule_tree[3].transform(TrEnum.FUSE, 0, 1)
+        fused_band = scop.schedule_tree[3].children[0].children[0]
+        self.assertEqual(fused_band.node_type, NodeType.BAND)
+        for fused_filter in fused_band.children[0].children:
+            self.assertEqual(fused_filter.children[0].node_type, NodeType.LEAF)
 
     def test_labels(self):
         app = Polybench(Path("correlation"))

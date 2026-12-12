@@ -3,6 +3,7 @@
 
 #include <utility>
 
+#include <isl/schedule_node.h>
 #include <isl/union_map.h>
 #include <isl/union_set.h>
 #include <pet.h>
@@ -30,6 +31,7 @@ private:
   void _set_nullptr(ccScop *scop);
   void _pet_compute_live_out();
   void _pet_eliminate_dead_code();
+  static isl_bool _pragma_is_legal(isl_schedule_node *node, void *user);
 
 private:
   isl_schedule *schedule;     // 1.
