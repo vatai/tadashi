@@ -85,7 +85,7 @@ def fused_products(child_idx: int, first_band: int) -> list:
 
 # Lists of `[node_idx, transformation, *args]`, applied to the only scop.
 RECIPES = {
-    "2mm": [[5, T.FULL_SPLIT], [4, T.FULL_SPLIT], [14, T.FULL_SPLIT], [13, T.FULL_SPLIT]]
+    "2mm": [[seq, T.FULL_SPLIT] for seq in [5, 4, 14, 13]]
     + swaps((1, 2), (0, 1))
     + [[1, T.FUSE, 0, 1], [4, T.FULL_FUSE]]
     + fused_products(1, 11)
@@ -154,7 +154,8 @@ RECIPES = {
     + tile_wavefront(1, 2),
     # Diamond tiling: hyperplanes `(2t - i, 2t + i, 2t + j)`.
     "jacobi-2d": [[1, T.SCALE, 2], [1, T.FULL_SHIFT_VAR, 1, -1]]
-    + [[1, T.PARTIAL_SHIFT_VAL, 1, 1], [8, T.FULL_SHIFT_VAL, 1], [9, T.FULL_SHIFT_VAL, 1]]
+    + [[1, T.PARTIAL_SHIFT_VAL, 1, 1]]
+    + [[8, T.FULL_SHIFT_VAL, 1], [9, T.FULL_SHIFT_VAL, 1]]
     + [[band, T.FULL_SHIFT_VAR, 0, 2] for band in [4, 5, 8, 9]]
     + [[2, T.FULL_FUSE], [3, T.FULL_FUSE]]
     + tile_wavefront(1, 3),

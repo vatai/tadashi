@@ -478,7 +478,8 @@ annotate_band_loop(__isl_take isl_ast_node *node, void *user) {
   if (!is_band_loop)
     return node;
   isl_ctx *ctx = isl_ast_node_get_ctx(node);
-  return isl_ast_node_set_annotation(node, isl_id_alloc(ctx, pragma->name, NULL));
+  isl_id *annotation = isl_id_alloc(ctx, pragma->name, NULL);
+  return isl_ast_node_set_annotation(node, annotation);
 }
 
 /* Copy the name of a `pragma` mark of the schedule tree to the
@@ -505,8 +506,8 @@ after_mark(__isl_take isl_ast_node *mark_node, __isl_keep isl_ast_build *build,
   isl_space_free(space);
   isl_ast_node *band_node = isl_ast_node_mark_get_node(mark_node);
   isl_ast_node_free(mark_node);
-  band_node = isl_ast_node_map_descendant_bottom_up(band_node,
-                                                    annotate_band_loop, &pragma);
+  band_node = isl_ast_node_map_descendant_bottom_up(
+      band_node, annotate_band_loop, &pragma);
   isl_id_free(mark_id);
   return band_node;
 }

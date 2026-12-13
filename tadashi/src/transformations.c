@@ -670,7 +670,8 @@ tadashi_skew(__isl_take isl_schedule_node *node, long coeff) {
   isl_multi_union_pw_aff *shift, *mupa;
   shift = isl_schedule_node_band_get_partial_schedule(child);
   isl_schedule_node_free(child);
-  shift = isl_multi_union_pw_aff_scale_val(shift, isl_val_int_from_si(ctx, coeff));
+  isl_val *multiple = isl_val_int_from_si(ctx, coeff);
+  shift = isl_multi_union_pw_aff_scale_val(shift, multiple);
   shift = isl_multi_union_pw_aff_reset_tuple_id(shift, isl_dim_out);
   mupa = isl_schedule_node_band_get_partial_schedule(node);
   if (isl_multi_union_pw_aff_has_tuple_id(mupa, isl_dim_out)) {
