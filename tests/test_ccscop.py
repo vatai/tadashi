@@ -13,7 +13,7 @@ import tadashi
 from tadashi import TrEnum
 from tadashi.apps import Polybench, Simple
 from tadashi.node_type import NodeType
-from tadashi.translators import Pet
+from tadashi.translators import Pet, Polly
 
 HEADER = "/// TRANSFORMATION: "
 COMMENT = "///"
@@ -212,6 +212,51 @@ class TestCcScop(unittest.TestCase):
         self.assertTrue(scop.schedule_tree[1].transform(TrEnum.SKEW, 1))
         self.assertTrue(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
 
+    @staticmethod
+    def _nested_scop():
+        """`for i {S_0; for j {S_1; S_2}; S_3}`: sequences at nodes 2 and 7."""
+        app = Simple("tests/fuzz.c", Pet())
+        return app, app.scops[2]
+
+    def _node_types(self, scop, node_type):
+        return [n for n in scop.schedule_tree if n.node_type == node_type]
+
+    def test_fuse_embeds_a_statement_without_a_loop(self):
+        app, scop = self._nested_scop()
+        self.assertTrue(scop.schedule_tree[2].transform(TrEnum.FUSE, 0, 1))
+        fused = scop.schedule_tree[4]
+        self.assertEqual(fused.node_type, NodeType.BAND)
+        self.assertEqual(len(fused.children[0].children), 3)
+        self.assertIn("S_0[i] -> [(0)]", fused.yaml_str)
+
+    def test_fuse_respects_the_order_of_embedded_statements(self):
+        app, scop = self._nested_scop()
+        # `S_3` would run in iteration 0, before the rest of the `j` loop.
+        self.assertFalse(scop.schedule_tree[2].transform(TrEnum.FUSE, 1, 2))
+        scop.reset()
+        self.assertFalse(scop.schedule_tree[2].transform(TrEnum.FULL_FUSE))
+
+    def test_fuse_needs_a_loop(self):
+        app, scop = self._nested_scop()
+        sequence = scop.schedule_tree[2]
+        self.assertEqual(sequence.available_args(TrEnum.FUSE), [[0, 1], [1, 2]])
+        self.assertRaises(ValueError, sequence.transform, TrEnum.FUSE, 0, 2)
+        loopless = scop.schedule_tree[7]
+        self.assertFalse(loopless.valid_transformation(TrEnum.FUSE))
+        self.assertFalse(loopless.valid_transformation(TrEnum.FULL_FUSE))
+
+    def test_full_split_flattens_nested_sequences(self):
+        app, scop = self._nested_scop()
+        self.assertTrue(scop.schedule_tree[7].transform(TrEnum.FULL_SPLIT))
+        sequences = self._node_types(scop, NodeType.SEQUENCE)
+        self.assertEqual([len(seq.children) for seq in sequences], [4])
+
+    def test_full_split_below_a_band_stays_nested(self):
+        app, scop = self._nested_scop()
+        self.assertTrue(scop.schedule_tree[2].transform(TrEnum.FULL_SPLIT))
+        sequences = self._node_types(scop, NodeType.SEQUENCE)
+        self.assertEqual([len(seq.children) for seq in sequences], [3, 2])
+
     def test_fuse_consumes_the_fused_bands(self):
         app = Simple("tests/test_partial_fuse.c", Pet())
         scop = app.scops[0]
@@ -306,6 +351,29 @@ class TestInvariants(unittest.TestCase):
         stencil.transform_list(wavefront)
         self.assertTrue(stencil.legal)
         self.assertEqual(self._output(app.generate_code()), expected)
+
+
+    def _polly_output(self, app: Simple) -> bytes:
+        self.addCleanup(app.output_binary.unlink, missing_ok=True)
+        app.compile()
+        return run(app.run_cmd(), capture_output=True, check=True).stdout
+
+    def test_polly_handles_schedule_only_transformations(self):
+        """They need no entry in `Polly.tr_block`: Polly rejects the illegal
+        ones and the rest keeps the output."""
+        schedule_only = [TrEnum.SWAP, TrEnum.SKEW, TrEnum.FUSE, TrEnum.FULL_FUSE]
+        expected = self._output(Simple("tests/fuzz.c", Pet()))
+        app = Simple("tests/fuzz.c", Polly())
+        for scop_idx, scop in enumerate(app.scops):
+            for node_idx, tr, args in list(self._candidates(scop)):
+                if tr not in schedule_only:
+                    continue
+                with self.subTest(scop=scop_idx, node=node_idx, tr=tr, args=args):
+                    scop.schedule_tree[node_idx].transform(tr, *args)
+                    if app.legal:
+                        transformed = app.generate_code()
+                        self.assertEqual(self._polly_output(transformed), expected)
+                scop.reset()
 
 
 class TestCtadashiLLVM(unittest.TestCase):

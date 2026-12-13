@@ -366,7 +366,8 @@ class FullFuseInfo(TransformInfo):
     def valid(cls, node: Node) -> bool:
         if node.node_type != NodeType.SEQUENCE and node.node_type != NodeType.SET:
             return False
-        if any(ch.children[0].node_type != NodeType.BAND for ch in node.children):
+        children = range(len(node.children))
+        if not any(FuseInfo._child_starts_with_band(node, idx) for idx in children):
             return False
         if not cls._has_args(node):
             return False
@@ -398,11 +399,11 @@ class FuseInfo(TransformInfo):
 
     @staticmethod
     def valid_args(node: Node, loop_idx1: int, loop_idx2: int):
-        if not FuseInfo._child_starts_with_band(node, loop_idx1):
+        """A child without a loop runs in iteration 0 of the other one."""
+        indices = [loop_idx1, loop_idx2]
+        if not all(TransformInfo._is_valid_child_idx(node, idx) for idx in indices):
             return False
-        if not FuseInfo._child_starts_with_band(node, loop_idx2):
-            return False
-        return True
+        return any(FuseInfo._child_starts_with_band(node, idx) for idx in indices)
 
     @staticmethod
     def available_args(node: Node):

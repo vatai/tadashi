@@ -87,20 +87,26 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - Suite: 81 tests, 5 skipped, 3 failures (`test_partial_shift_val`, `test_partial_shift_var`, `test_scale`) which fail identically on `a896a9e`: the isl in `third_party/opt` prints different (equivalent) loop bounds than the expectations.
      - `[x]` **Resolved (`-Wunused-variable` on pre-scop iterators):** Do **not** touch declarations outside `#pragma scop` (those are C89 iterators in PolyBench itself; Pluto's `polycc` triggers the exact same warnings). Verification criterion 2 updated accordingly.
 
-4. `[~]` **Implement the approved schedule-expressiveness additions.**
+4. `[x]` **Implement the approved schedule-expressiveness additions.**
    - `[x]` **`TrEnum.SWAP(idx1, idx2)`** on `NodeType.SEQUENCE` with `>= 2` children; `valid_args`: `0 <= idx1 < idx2 < len(children)`; `available_args`: all such pairs.
      - `tadashi_swap` inserts a sequence with the swapped filter list above the node (`isl_schedule_node_insert_sequence`). `isl_schedule_node_sequence_splice_children` turned out to be unnecessary: isl restricts each copy of the original sequence to its single remaining child, so the copies vanish and the tree keeps its shape (`test_swap_keeps_the_tree_shape`). It would also be harmful, since it would flatten a child which itself is a sequence.
      - Tests: `test_swap` (legal swap, illegal swap of dependent statements, invalid args), `tests/test_swap.c` (codegen).
    - `[x]` **`TrEnum.SKEW(coeff)`** on a `BAND` whose only child is a `BAND`; `coeff != 0` (0 would be a no-op).
      - `tadashi_skew`: `band += coeff * child_band` via `isl_schedule_node_band_shift`, tuple id kept. Scaled tile loops are kept, see the comment of `tadashi_skew` for rectangular tiles.
      - Tests: `test_skew` (legal, illegal, invalid node/arg), `test_tile_loop_is_parallel_only_as_a_wavefront` (after `TILE_2D` the second tile loop is not parallel, after `SKEW(1)` it is), `tests/test_skew.c` (codegen of the wavefront), `TestInvariants.test_tile_wavefront` (the wavefront of the `stencil` scop of `tests/fuzz.c` prints the output of the original).
-   - `[ ]` **Relaxed `FUSE` / `FULL_FUSE` and safe `FULL_SPLIT` sequence flattening**:
-     - Allow band-less child (schedule `0`) in `FUSE` / `FULL_FUSE` only when at least one fused child starts with a `BAND` (enforce in `FuseInfo` and `FullFuseInfo` as well as C assertions).
-     - Flatten nested sequences in `tadashi_full_split` only when the split node itself is `isl_schedule_node_sequence` (never `isl_schedule_node_set`).
-     - Add tests covering scalar-embedding fusion, rejecting fusing two band-less children, nested-sequence flattening, and `FULL_SPLIT` on a `SET` inside a `SEQUENCE`.
-   - `[ ]` **Cross-backend & search-space verification:**
-     - `[x]` `tests/fuzz.c` extended to 6 scops: a `stencil` (wavefront) and a function with two `#pragma scop` blocks, the second with two independent adjacent loops. `TestInvariants` now runs 508 valid transformations, 407 of them legal (33 s), including `SWAP`, `SKEW`, `FUSE` and `FULL_FUSE`.
-     - Verify `Polly.tr_block()` in `tadashi/translators.py` (confirm whether `SWAP`, `SKEW`, and relaxed `FUSE` work cleanly with Polly JSCoP export or need blocking) and re-run `TestInvariants` with the new `TrEnum` entries included.
+   - `[x]` **Relaxed `FUSE` / `FULL_FUSE` and safe `FULL_SPLIT` sequence flattening**:
+     - A child without a band is fused with schedule `0` (`_pop_schedule_below_filter`), provided at least one fused child starts with a `BAND` (`FuseInfo.valid_args`, `FullFuseInfo.valid`, `assert` in `tadashi_full_fuse`). `tadashi_fuse` now isolates the two children and calls `tadashi_full_fuse` on them, so the fused band is labelled `Fused` in both cases (only visible change: the label of the tiled bands of gemver).
+     - `tadashi_full_split` splices the split sequence into the sequence above it if there is one (`_flatten_into_parent_sequence`); never for a `SET`.
+     - Tests: `test_fuse_embeds_a_statement_without_a_loop`, `test_fuse_respects_the_order_of_embedded_statements` (illegal embedding), `test_fuse_needs_a_loop` (two band-less children are rejected), `test_full_split_flattens_nested_sequences`, `test_full_split_below_a_band_stays_nested`.
+     - **Not tested:** `FULL_SPLIT` on a `SET` inside a `SEQUENCE`. Neither pet nor any Tadashi transformation produces a `SET` node, so it cannot be built through the Python API; the guard is the type check at the top of `_flatten_into_parent_sequence`.
+     - Recipes: only doitgen was affected by the flattening (node indices after its `FULL_SPLIT` shifted by `-2`); the statements have the same schedules as before. The other 6 final schedules are identical to those of `8c38605` (gemver up to the label).
+   - `[x]` **Cross-backend & search-space verification:**
+     - `[x]` `tests/fuzz.c` extended to 6 scops: a `stencil` (wavefront) and a function with two `#pragma scop` blocks, the second with two independent adjacent loops. `TestInvariants.test_valid_transformations` runs 511 valid transformations, 408 of them legal (33 s), including `SWAP`, `SKEW`, `FUSE` and `FULL_FUSE`.
+     - `[x]` `Polly.tr_block()` is unchanged: `SWAP`, `SKEW` and the relaxed `FUSE`/`FULL_FUSE` only change the schedule. `test_polly_handles_schedule_only_transformations` applies all of their valid instances on `tests/fuzz.c` through Polly: the illegal ones are rejected by `App.legal`, the others print the output of the original (15 s).
+   - Other changes made along the way:
+     - `Polybench.dump_arrays` removes its `.dump` binary (`tests.test_apps` left one in the `examples/polybench` submodule on every run).
+     - `verify.py` no longer counts unused pre-scop iterators as new warnings (criterion 2): all 7 recipes report no new warnings, legal, same output (`--dataset SMALL`).
+   - Suite (local machine): 92 tests, 5 skipped, the same 3 failures as in Step 3.
 
 5. `[~]` **Reproduce Pluto optimizations and benchmark across all 29 PolyBench kernels.**
    - `[x]` Group A1 (7 kernels: `gemm`, `syrk`, `syr2k`, `trmm`, `mvt`, `gemver`, `doitgen`) reproduced with existing transformations; recipes in `examples/evaluation/pluto/verify.py`. All: `scop.legal == True`, identical dumped arrays (gcc and clang, 12 threads), no pragma/iterator warnings. Runtime in seconds, `LARGE_DATASET`, gcc `-O3 -fopenmp`, min of 3, 12-thread machine:

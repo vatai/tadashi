@@ -473,7 +473,9 @@ class Polybench(App):
             extra_compiler_options=["-DPOLYBENCH_DUMP_ARRAYS"],
             suffix=suffix,
         )
-        result = run(f"{self.output_binary}{suffix}", stdout=PIPE, stderr=PIPE)
+        binary = Path(f"{self.output_binary}{suffix}")
+        result = run(str(binary), stdout=PIPE, stderr=PIPE)
+        binary.unlink()
         return result.stderr.decode()
 
     def dump_scop(self):

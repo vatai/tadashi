@@ -18,6 +18,8 @@ from subprocess import run
 from tadashi import TrEnum as T
 from tadashi.apps import Polybench
 
+PRE_SCOP_ITERATOR = re.compile(r"unused variable .(?!_tadashi_)")
+
 # Distribute `for i {for j S1; for k for j S2}`, tile both nests as (i, j[, k]).
 SYRK_LIKE = [
     [2, T.FULL_SPLIT],
@@ -64,13 +66,13 @@ RECIPES = {
     ],
     "doitgen": [
         [6, T.FULL_SPLIT],
-        [14, T.TILE_1D, 32],
-        [14, T.SET_PARALLEL, 0],
-        [10, T.TILE_2D, 32, 32],
-        [12, T.INTERCHANGE],
-        [10, T.SET_PARALLEL, 0],
-        [7, T.TILE_1D, 32],
-        [7, T.SET_PARALLEL, 0],
+        [12, T.TILE_1D, 32],
+        [12, T.SET_PARALLEL, 0],
+        [8, T.TILE_2D, 32, 32],
+        [10, T.INTERCHANGE],
+        [8, T.SET_PARALLEL, 0],
+        [5, T.TILE_1D, 32],
+        [5, T.SET_PARALLEL, 0],
     ],
 }
 
@@ -90,6 +92,17 @@ def warnings(app: Polybench) -> set[str]:
     cmd = app.compile_cmd("") + ["-Wall", "-fsyntax-only"]
     stderr = run(cmd, capture_output=True).stderr.decode()
     return set(re.findall(r"warning: (.*)", stderr))
+
+
+def new_warnings(transformed: Polybench, original: Polybench) -> list[str]:
+    """The warnings caused by the generated code.
+
+    The iterators of the original kernel are declared before the scop
+    and are unused after any transformation (Pluto has the same).
+
+    """
+    new = warnings(transformed) - warnings(original)
+    return sorted(w for w in new if not PRE_SCOP_ITERATOR.match(w))
 
 
 def pluto_app(pluto_dir: Path, original: Polybench) -> Polybench | None:
@@ -126,8 +139,7 @@ def build_apps(benchmark: str, args: argparse.Namespace) -> tuple:
 def remove_binaries(apps: dict):
     """Nothing compiled may stay in the polybench submodule or `--pluto-dir`."""
     for app in apps.values():
-        for suffix in ["", ".dump"]:  # ".dump" is left by `dump_arrays`
-            Path(f"{app.output_binary}{suffix}").unlink(missing_ok=True)
+        app.output_binary.unlink(missing_ok=True)
 
 
 def check(scop, apps: dict, args: argparse.Namespace) -> dict:
@@ -136,7 +148,7 @@ def check(scop, apps: dict, args: argparse.Namespace) -> dict:
         app.compile()  # a binary left by an earlier run may be stale
     report = {
         "legal": scop.legal,
-        "new warnings": sorted(warnings(transformed) - warnings(original)),
+        "new warnings": new_warnings(transformed, original),
         "same output": original.dump_arrays() == transformed.dump_arrays(),
     }
     for threads in args.threads:
