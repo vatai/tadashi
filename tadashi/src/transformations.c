@@ -465,6 +465,28 @@ tadashi_split(__isl_take isl_schedule_node *node, int split_idx) {
   return node;
 }
 
+/**
+ * Swap two children of a sequence.
+ *
+ * @param node The sequence node
+ * @param idx1 Index of the first child
+ * @param idx2 Index of the second child
+ * @returns The sequence node with the two children swapped
+ *
+ * A sequence with the reordered filters is inserted above \p node. isl
+ * restricts each copy of the original sequence to the single child selected by
+ * the filter above it, i.e. the copies vanish.
+ */
+__isl_give isl_schedule_node *
+tadashi_swap(__isl_take isl_schedule_node *node, int idx1, int idx2) {
+  assert(isl_schedule_node_get_type(node) == isl_schedule_node_sequence);
+  isl_size num_children = isl_schedule_node_n_children(node);
+  assert(0 <= idx1 && idx1 < num_children && 0 <= idx2 && idx2 < num_children);
+  isl_union_set_list *filters = alloc_half_list(&node, 0, num_children);
+  filters = isl_union_set_list_swap(filters, idx1, idx2);
+  return isl_schedule_node_insert_sequence(node, filters);
+}
+
 isl_schedule_node *
 tadashi_scale(isl_schedule_node *node, long val) {
   isl_ctx *ctx = isl_schedule_node_get_ctx(node);
@@ -621,6 +643,36 @@ __isl_give isl_schedule_node *
 tadashi_partial_shift_param(__isl_take isl_schedule_node *node, int pa_idx,
                             long param_idx, long coeff) {
   return _tadashi_shift(node, _partial_pa_param, pa_idx, coeff, param_idx);
+}
+
+/**
+ * Skew a loop by the loop directly below it.
+ *
+ * @param node The band node, with a band node as its only child
+ * @param coeff Multiple of the child's schedule added to the schedule of \p
+ * node
+ * @returns Transformed schedule tree node
+ *
+ * Tile loops are scaled (they count iterations, not tiles), hence for tile
+ * loops `t1`, `t2` of sizes `s1`, `s2` the result is `s1 * t1 + coeff * s2 *
+ * t2`: \p coeff = 1 gives the wavefront `t1 + t2` only for square tiles.
+ */
+__isl_give isl_schedule_node *
+tadashi_skew(__isl_take isl_schedule_node *node, long coeff) {
+  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
+  isl_schedule_node *child = isl_schedule_node_get_child(node, 0);
+  isl_multi_union_pw_aff *shift, *mupa;
+  shift = isl_schedule_node_band_get_partial_schedule(child);
+  isl_schedule_node_free(child);
+  shift = isl_multi_union_pw_aff_scale_val(shift, isl_val_int_from_si(ctx, coeff));
+  shift = isl_multi_union_pw_aff_reset_tuple_id(shift, isl_dim_out);
+  mupa = isl_schedule_node_band_get_partial_schedule(node);
+  if (isl_multi_union_pw_aff_has_tuple_id(mupa, isl_dim_out)) {
+    isl_id *id = isl_multi_union_pw_aff_get_tuple_id(mupa, isl_dim_out);
+    shift = isl_multi_union_pw_aff_set_tuple_id(shift, isl_dim_out, id);
+  }
+  isl_multi_union_pw_aff_free(mupa);
+  return isl_schedule_node_band_shift(node, shift);
 }
 
 __isl_give isl_schedule_node *

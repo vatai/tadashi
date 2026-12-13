@@ -116,7 +116,9 @@ for node in schedule_tree:
 - `TrEnum.FULL_FUSE` - Full loop fusion
 - `TrEnum.FUSE` - Loop fusion
 - `TrEnum.SPLIT` - Loop splitting
+- `TrEnum.SWAP` - Swap two children of a sequence
 - `TrEnum.SCALE` - Loop scaling
+- `TrEnum.SKEW` - Skew a loop by the loop below it
 - `TrEnum.SET_PARALLEL` - Set parallel execution
 - `TrEnum.SET_LOOP_OPT` - Set loop optimization options
 

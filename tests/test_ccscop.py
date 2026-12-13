@@ -180,6 +180,38 @@ class TestCcScop(unittest.TestCase):
         self.assertTrue(scop.schedule_tree[3].transform(TrEnum.SET_PARALLEL, 0))
         self.assertEqual(scop.schedule_tree[3].node_type, NodeType.MARK)
 
+    def test_swap(self):
+        app, scop = self._split_parallel_scop()
+        sequence = scop.schedule_tree[3]
+        self.assertEqual(sequence.available_args(TrEnum.SWAP), [[0, 1], [0, 2], [1, 2]])
+        self.assertTrue(sequence.transform(TrEnum.SWAP, 0, 1))
+        # `S_2` reads what `S_1` writes in the same iteration.
+        self.assertFalse(scop.schedule_tree[3].transform(TrEnum.SWAP, 1, 2))
+        self.assertRaises(ValueError, scop.schedule_tree[3].transform, TrEnum.SWAP, 1, 1)
+
+    def test_swap_keeps_the_tree_shape(self):
+        app, scop = self._split_parallel_scop()
+        types = [node.node_type for node in scop.schedule_tree]
+        scop.schedule_tree[3].transform(TrEnum.SWAP, 0, 2)
+        self.assertEqual([node.node_type for node in scop.schedule_tree], types)
+
+    def test_skew(self):
+        app, scop = self._split_parallel_scop()
+        self.assertFalse(scop.schedule_tree[3].valid_transformation(TrEnum.SKEW))
+        self.assertFalse(scop.schedule_tree[1].valid_args(TrEnum.SKEW, 0))
+        self.assertTrue(scop.schedule_tree[1].transform(TrEnum.SKEW, 1))
+        # `t - 2i` runs against the dependence carried by `i`.
+        self.assertFalse(scop.schedule_tree[1].transform(TrEnum.SKEW, -3))
+
+    def test_tile_loop_is_parallel_only_as_a_wavefront(self):
+        app = Simple("tests/test_skew.c", Pet())
+        scop = app.scops[0]
+        scop.schedule_tree[1].transform(TrEnum.TILE_2D, 32, 32)
+        self.assertFalse(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
+        scop.rollback()
+        self.assertTrue(scop.schedule_tree[1].transform(TrEnum.SKEW, 1))
+        self.assertTrue(scop.schedule_tree[2].transform(TrEnum.SET_PARALLEL, 0))
+
     def test_fuse_consumes_the_fused_bands(self):
         app = Simple("tests/test_partial_fuse.c", Pet())
         scop = app.scops[0]
@@ -253,13 +285,27 @@ class TestInvariants(unittest.TestCase):
     def test_valid_transformations(self):
         app = Simple("tests/fuzz.c", Pet())
         expected = self._output(app)
-        self.assertEqual(len(app.scops), 3)
+        self.assertEqual(len(app.scops), 6)
         for scop_idx, scop in enumerate(app.scops):
             for node_idx, tr, args in list(self._candidates(scop)):
                 with self.subTest(scop=scop_idx, node=node_idx, tr=tr, args=args):
                     if scop.schedule_tree[node_idx].transform(tr, *args):
                         self.assertEqual(self._output(app.generate_code()), expected)
                 scop.reset()
+
+
+    def test_tile_wavefront(self):
+        app = Simple("tests/fuzz.c", Pet())
+        expected = self._output(app)
+        stencil = app.scops[3]
+        wavefront = [
+            [1, TrEnum.TILE_2D, 2, 2],
+            [1, TrEnum.SKEW, 1],
+            [2, TrEnum.SET_PARALLEL, 0],
+        ]
+        stencil.transform_list(wavefront)
+        self.assertTrue(stencil.legal)
+        self.assertEqual(self._output(app.generate_code()), expected)
 
 
 class TestCtadashiLLVM(unittest.TestCase):

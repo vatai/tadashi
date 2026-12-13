@@ -87,22 +87,19 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - Suite: 81 tests, 5 skipped, 3 failures (`test_partial_shift_val`, `test_partial_shift_var`, `test_scale`) which fail identically on `a896a9e`: the isl in `third_party/opt` prints different (equivalent) loop bounds than the expectations.
      - `[x]` **Resolved (`-Wunused-variable` on pre-scop iterators):** Do **not** touch declarations outside `#pragma scop` (those are C89 iterators in PolyBench itself; Pluto's `polycc` triggers the exact same warnings). Verification criterion 2 updated accordingly.
 
-4. `[ ]` **Implement the approved schedule-expressiveness additions.**
-   - `[ ]` **`TrEnum.SWAP(idx1, idx2)`** (`transformations.{c,h}`, `transformations.pxd`, `_tr_wrappers.py`, `scop.py`, `__init__.py`):
-     - `valid()` requires `NodeType.SEQUENCE` with `len(children) >= 2`.
-     - `valid_args(node, idx1, idx2)` checks `0 <= idx1 < idx2 < len(children)` (or valid distinct indices consistent with `available_args`).
-     - Reorders children directly without inserting a constant band.
-     - Add positive legality, negative legality (swapping dependent loops must return `legal=False`), and file-based codegen (`tests/test_swap.c`) tests.
-   - `[ ]` **`TrEnum.SKEW(coeff)`**:
-     - `valid()` requires `NodeType.BAND` with a single `NodeType.BAND` child.
-     - Shifts parent band by `coeff * child_band` (`isl_schedule_node_band_shift`), preserving tuple id.
-     - Add positive legality, negative legality, tile-wavefront + `SET_PARALLEL` legality, and file-based codegen (`tests/test_skew.c`) tests.
+4. `[~]` **Implement the approved schedule-expressiveness additions.**
+   - `[x]` **`TrEnum.SWAP(idx1, idx2)`** on `NodeType.SEQUENCE` with `>= 2` children; `valid_args`: `0 <= idx1 < idx2 < len(children)`; `available_args`: all such pairs.
+     - `tadashi_swap` inserts a sequence with the swapped filter list above the node (`isl_schedule_node_insert_sequence`). `isl_schedule_node_sequence_splice_children` turned out to be unnecessary: isl restricts each copy of the original sequence to its single remaining child, so the copies vanish and the tree keeps its shape (`test_swap_keeps_the_tree_shape`). It would also be harmful, since it would flatten a child which itself is a sequence.
+     - Tests: `test_swap` (legal swap, illegal swap of dependent statements, invalid args), `tests/test_swap.c` (codegen).
+   - `[x]` **`TrEnum.SKEW(coeff)`** on a `BAND` whose only child is a `BAND`; `coeff != 0` (0 would be a no-op).
+     - `tadashi_skew`: `band += coeff * child_band` via `isl_schedule_node_band_shift`, tuple id kept. Scaled tile loops are kept, see the comment of `tadashi_skew` for rectangular tiles.
+     - Tests: `test_skew` (legal, illegal, invalid node/arg), `test_tile_loop_is_parallel_only_as_a_wavefront` (after `TILE_2D` the second tile loop is not parallel, after `SKEW(1)` it is), `tests/test_skew.c` (codegen of the wavefront), `TestInvariants.test_tile_wavefront` (the wavefront of the `stencil` scop of `tests/fuzz.c` prints the output of the original).
    - `[ ]` **Relaxed `FUSE` / `FULL_FUSE` and safe `FULL_SPLIT` sequence flattening**:
      - Allow band-less child (schedule `0`) in `FUSE` / `FULL_FUSE` only when at least one fused child starts with a `BAND` (enforce in `FuseInfo` and `FullFuseInfo` as well as C assertions).
      - Flatten nested sequences in `tadashi_full_split` only when the split node itself is `isl_schedule_node_sequence` (never `isl_schedule_node_set`).
      - Add tests covering scalar-embedding fusion, rejecting fusing two band-less children, nested-sequence flattening, and `FULL_SPLIT` on a `SET` inside a `SEQUENCE`.
    - `[ ]` **Cross-backend & search-space verification:**
-     - Extend `tests/fuzz.c` with two adjacent sibling loops in one scop (so `TestInvariants` covers `FUSE`, `FULL_FUSE`, and `SWAP`) and two `#pragma scop` blocks in a single function (to guard against top-of-scop variable redeclaration regressions).
+     - `[x]` `tests/fuzz.c` extended to 6 scops: a `stencil` (wavefront) and a function with two `#pragma scop` blocks, the second with two independent adjacent loops. `TestInvariants` now runs 508 valid transformations, 407 of them legal (33 s), including `SWAP`, `SKEW`, `FUSE` and `FULL_FUSE`.
      - Verify `Polly.tr_block()` in `tadashi/translators.py` (confirm whether `SWAP`, `SKEW`, and relaxed `FUSE` work cleanly with Polly JSCoP export or need blocking) and re-run `TestInvariants` with the new `TrEnum` entries included.
 
 5. `[~]` **Reproduce Pluto optimizations and benchmark across all 29 PolyBench kernels.**
