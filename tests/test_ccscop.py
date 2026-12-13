@@ -353,6 +353,33 @@ class TestInvariants(unittest.TestCase):
         self.assertEqual(self._output(app.generate_code()), expected)
 
 
+    def _parallel_code(self, scop_idx: int, recipe: list) -> tuple:
+        """The original and transformed `tests/pragma_placement.c`."""
+        app = Simple("tests/pragma_placement.c", Pet())
+        app.scops[scop_idx].transform_list(recipe)
+        self.assertTrue(app.legal)
+        return app, app.generate_code()
+
+    def test_single_iteration_loop_gets_no_pragma(self):
+        """Its loop is not generated: the pragma must not move to the
+        loop below, which carries a dependence."""
+        app, transformed = self._parallel_code(0, [[1, TrEnum.SET_PARALLEL, 0]])
+        self.assertNotIn("#pragma omp", transformed.source.read_text())
+        self.assertEqual(self._output(transformed), self._output(app))
+
+    def test_pragma_survives_split_loops(self):
+        """The loop of the marked band is generated twice, inside an `if`."""
+        wavefront = [
+            [2, TrEnum.FULL_FUSE],
+            [2, TrEnum.PARTIAL_SHIFT_VAR, 0, 0, 1],
+            [1, TrEnum.TILE_2D, 4, 4],
+            [1, TrEnum.SKEW, 1],
+            [2, TrEnum.SET_PARALLEL, 0],
+        ]
+        app, transformed = self._parallel_code(1, wavefront)
+        self.assertEqual(transformed.source.read_text().count("#pragma omp"), 2)
+        self.assertEqual(self._output(transformed), self._output(app))
+
     def _polly_output(self, app: Simple) -> bytes:
         self.addCleanup(app.output_binary.unlink, missing_ok=True)
         app.compile()

@@ -1,3 +1,5 @@
 #+title: Example scripts
 
 This directory contains example Python scripts demonstrating how to use the library.
+
+- =pluto_recipes.py=: the optimisations the polyhedral compiler Pluto finds for the 29 PolyBench kernels, written as lists of Tadashi transformations (=python examples/pluto_recipes.py gemm= prints the optimised kernel).

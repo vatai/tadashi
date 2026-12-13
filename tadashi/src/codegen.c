@@ -55,6 +55,7 @@
 #include <isl/id.h>
 #include <isl/id_to_id.h>
 #include <isl/printer.h>
+#include <isl/space.h>
 #include <isl/val.h>
 #include <pet.h>
 
@@ -391,6 +392,24 @@ get_num_threads_from_pragma_parallel(__isl_take isl_id *id) {
   return rv == 1 ? num_threads : failure;
 }
 
+/* Print the body of a loop.  An `if ... else` is put in braces: without
+ * them, compilers warn (-Wdangling-else) if the loop is the only
+ * statement of an `if` without braces.
+ */
+static __isl_give isl_printer *
+print_for_body(__isl_take isl_printer *p,
+               __isl_take isl_ast_print_options *options,
+               __isl_keep isl_ast_node *body) {
+  int needs_braces = isl_ast_node_get_type(body) == isl_ast_node_if &&
+                     isl_ast_node_if_has_else_node(body) == isl_bool_true;
+  if (needs_braces)
+    p = print_str_on_line(p, "{");
+  p = isl_ast_node_print(body, p, options);
+  if (needs_braces)
+    p = print_str_on_line(p, "}");
+  return p;
+}
+
 static __isl_give isl_printer *
 print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
           __isl_keep isl_ast_node *for_node, void *user) {
@@ -406,10 +425,10 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   if (num_threads != -1) {
     char pragma_line[LINE_MAX];
     if (num_threads)
-      sprintf(pragma_line, "#pragma omp parallel for num_threads(%d)\n",
-              num_threads);
+      snprintf(pragma_line, sizeof(pragma_line),
+               "#pragma omp parallel for num_threads(%d)\n", num_threads);
     else
-      sprintf(pragma_line, "#pragma omp parallel for\n");
+      snprintf(pragma_line, sizeof(pragma_line), "#pragma omp parallel for\n");
     p = isl_printer_print_str(p, pragma_line);
   }
 
@@ -427,7 +446,7 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   p = isl_printer_print_ast_expr(p, inc);
   p = isl_printer_print_str(p, ")");
   p = isl_printer_end_line(p);
-  p = isl_ast_node_print(body, p, options);
+  p = print_for_body(p, options, body);
   p = isl_printer_indent(p, -2);
 
   isl_ast_expr_free(iter);
@@ -438,27 +457,58 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   return p;
 }
 
+struct band_pragma {
+  char iterator[32];
+  const char *name;
+};
+
+/* isl_ast_node_map_descendant_bottom_up callback: annotate the `for`
+ * loops of the iterator of a marked band with the name of the mark.
+ */
+static __isl_give isl_ast_node *
+annotate_band_loop(__isl_take isl_ast_node *node, void *user) {
+  struct band_pragma *pragma = user;
+  if (isl_ast_node_get_type(node) != isl_ast_node_for)
+    return node;
+  isl_ast_expr *iterator = isl_ast_node_for_get_iterator(node);
+  isl_id *id = isl_ast_expr_id_get_id(iterator);
+  int is_band_loop = !strcmp(isl_id_get_name(id), pragma->iterator);
+  isl_id_free(id);
+  isl_ast_expr_free(iterator);
+  if (!is_band_loop)
+    return node;
+  isl_ctx *ctx = isl_ast_node_get_ctx(node);
+  return isl_ast_node_set_annotation(node, isl_id_alloc(ctx, pragma->name, NULL));
+}
+
+/* Copy the name of a `pragma` mark of the schedule tree to the
+ * annotations of the loops generated for the band below the mark,
+ * since the printer has no access to the schedule tree.
+ *
+ * The AST generator may put these loops inside `if`s and blocks, may
+ * generate several of them, and generates none if the band has a
+ * single iteration: the loops are identified by their iterator, which
+ * is the one at the schedule depth of the mark.
+ */
 __isl_give isl_ast_node *
 after_mark(__isl_take isl_ast_node *mark_node, __isl_keep isl_ast_build *build,
            void *user) {
-  isl_ctx *ctx = isl_ast_node_get_ctx(mark_node);
   isl_id *mark_id = isl_ast_node_mark_get_id(mark_node);
-
-  const char *id_name = isl_id_get_name(mark_id);
-  int starts_with_pragma = !strncmp(id_name, "pragma", 6);
-  mark_id = isl_id_free(mark_id);
-  if (!starts_with_pragma)
+  struct band_pragma pragma = {.name = isl_id_get_name(mark_id)};
+  if (strncmp(pragma.name, "pragma", 6)) {
+    isl_id_free(mark_id);
     return mark_node;
-
-  isl_ast_node *for_node = isl_ast_node_mark_get_node(mark_node);
+  }
+  isl_space *space = isl_ast_build_get_schedule_space(build);
+  snprintf(pragma.iterator, sizeof(pragma.iterator), "_tadashi_%d",
+           (int)isl_space_dim(space, isl_dim_set));
+  isl_space_free(space);
+  isl_ast_node *band_node = isl_ast_node_mark_get_node(mark_node);
   isl_ast_node_free(mark_node);
-  // Copy the name of the annotation id of the `mark_node` in the
-  // schedule tree to the name of the annotation id of the `for_node`
-  // in the AST, since the AST does not have access to the `mark_node`
-  // from the schedule tree directly.
-  isl_id *annotation = isl_id_alloc(ctx, id_name, NULL);
-  for_node = isl_ast_node_set_annotation(for_node, annotation);
-  return for_node;
+  band_node = isl_ast_node_map_descendant_bottom_up(band_node,
+                                                    annotate_band_loop, &pragma);
+  isl_id_free(mark_id);
+  return band_node;
 }
 
 /* isl_union_map_foreach_map callback: track max output dim across all maps. */

@@ -15,66 +15,12 @@ import sys
 from pathlib import Path
 from subprocess import run
 
-from tadashi import TrEnum as T
+sys.path.insert(0, str(Path(__file__).parents[2]))
+from pluto_recipes import RECIPES
+
 from tadashi.apps import Polybench
 
 PRE_SCOP_ITERATOR = re.compile(r"unused variable .(?!_tadashi_)")
-
-# Distribute `for i {for j S1; for k for j S2}`, tile both nests as (i, j[, k]).
-SYRK_LIKE = [
-    [2, T.FULL_SPLIT],
-    [8, T.INTERCHANGE],
-    [7, T.TILE_3D, 32, 32, 32],
-    [3, T.TILE_2D, 32, 32],
-    [9, T.SET_PARALLEL, 0],
-    [3, T.SET_PARALLEL, 0],
-]
-
-# Lists of `[node_idx, transformation, *args]`, applied to the only scop.
-RECIPES = {
-    "gemm": SYRK_LIKE[:3] + [[11, T.INTERCHANGE]] + SYRK_LIKE[3:],
-    "syrk": SYRK_LIKE,
-    "syr2k": SYRK_LIKE,
-    "trmm": [
-        [3, T.FULL_SPLIT],
-        [2, T.FULL_SPLIT],
-        [3, T.INTERCHANGE],
-        [3, T.TILE_3D, 32, 32, 32],
-        [6, T.INTERCHANGE],
-        [7, T.INTERCHANGE],
-        [11, T.TILE_2D, 32, 32],
-        [11, T.SET_PARALLEL, 0],
-        [3, T.SET_PARALLEL, 0],
-    ],
-    "mvt": [
-        [1, T.FULL_FUSE],
-        [2, T.FULL_FUSE],
-        [1, T.TILE_2D, 32, 32],
-        [1, T.SET_PARALLEL, 0],
-    ],
-    "gemver": [
-        [3, T.INTERCHANGE],
-        [1, T.FUSE, 0, 1],
-        [4, T.FULL_FUSE],
-        [14, T.TILE_2D, 32, 32],
-        [14, T.SET_PARALLEL, 0],
-        [11, T.TILE_1D, 32],
-        [11, T.SET_PARALLEL, 0],
-        [3, T.TILE_2D, 32, 32],
-        [5, T.INTERCHANGE],
-        [3, T.SET_PARALLEL, 0],
-    ],
-    "doitgen": [
-        [6, T.FULL_SPLIT],
-        [12, T.TILE_1D, 32],
-        [12, T.SET_PARALLEL, 0],
-        [8, T.TILE_2D, 32, 32],
-        [10, T.INTERCHANGE],
-        [8, T.SET_PARALLEL, 0],
-        [5, T.TILE_1D, 32],
-        [5, T.SET_PARALLEL, 0],
-    ],
-}
 
 
 def parse_args() -> argparse.Namespace:
