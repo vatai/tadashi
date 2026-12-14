@@ -167,38 +167,38 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
 
      | Kernel | orig 1T | Tadashi 1T | Pluto 1T | orig 12T | Tadashi 12T | Pluto 12T |
      |---|---|---|---|---|---|---|
-     | 2mm | 0.557 | 0.292 | 0.673 | 0.558 | 0.0632 | 0.136 |
-     | 3mm | 0.934 | 0.478 | 1.19 | 0.917 | 0.0986 | 0.226 |
-     | atax | 0.00364 | 0.00409 | 0.00401 | 0.00444 | 0.00127 | 0.00126 |
-     | bicg | 0.00279 | 0.00393 | 0.00396 | 0.00277 | 0.00121 | 0.00127 |
-     | cholesky | 0.858 | 0.267 | 0.327 | 0.859 | 0.0819 | 0.0827 |
-     | correlation | 0.73 | 0.136 | 0.139 | 0.997 | 0.0385 | 0.0403 |
-     | covariance | 1.7 | 0.135 | 0.139 | 1.7 | 0.0383 | 0.0401 |
-     | deriche | 0.131 | 0.138 | 0.15 | 0.13 | 0.121 | 0.121 |
-     | doitgen | 0.165 | 0.101 | 0.0998 | 0.166 | 0.0948 | 0.0967 |
-     | durbin | 0.00188 | 0.00188 | 0.00188 | 0.00235 | 0.00235 | 0.00235 |
-     | fdtd-2d | 0.643 | 1.1 | 2.23 | 0.65 | 0.231 | 0.282 |
-     | floyd-warshall | 12.1 | 9.56 | 19 | 12.1 | 1.58 | 2.92 |
-     | gemm | 0.164 | 0.242 | 0.482 | 0.169 | 0.0479 | 0.0979 |
-     | gemver | 0.0073 | 0.00671 | 0.00668 | 0.00793 | 0.00196 | 0.00189 |
-     | gesummv | 0.00119 | 0.00168 | 0.00173 | 0.0012 | 0.00039 | 0.000378 |
-     | gramschmidt | 2.36 | 0.353 | 0.385 | 2.36 | 0.0896 | 0.111 |
-     | heat-3d | 1.22 | 1.3 | 1.64 | 1.23 | 0.424 | 0.537 |
-     | jacobi-1d | 0.000435 | 0.000905 | 0.00338 | 0.000821 | 0.000195 | 0.000405 |
-     | jacobi-2d | 0.626 | 0.75 | 2.79 | 0.62 | 0.153 | 0.298 |
-     | lu | 1.79 | 0.434 | 0.62 | 1.78 | 0.102 | 0.146 |
-     | ludcmp | 1.73 | 1.72 | 1.73 | 1.72 | 1.74 | 1.73 |
-     | mvt | 0.0052 | 0.0099 | 0.0102 | 0.0056 | 0.00132 | 0.0013 |
-     | nussinov | 2.18 | 2.24 | 2.06 | 2.18 | 0.524 | 0.578 |
-     | seidel-2d | 13.5 | 10.4 | 10.4 | 13.5 | 1.74 | 1.73 |
-     | symm | 0.772 | 0.76 | 0.795 | 0.769 | 0.781 | 0.778 |
-     | syr2k | 0.471 | 0.37 | 0.381 | 0.471 | 0.0829 | 0.0867 |
-     | syrk | 0.243 | 0.139 | 0.177 | 0.245 | 0.0346 | 0.0443 |
-     | trisolv | 0.00149 | 0.00102 | 0.000978 | 0.00145 | 0.000397 | 0.00038 |
-     | trmm | 0.593 | 0.0773 | 0.0809 | 0.594 | 0.0154 | 0.0172 |
+     | 2mm | 0.553 | 0.29 | 0.673 | 0.556 | 0.0629 | 0.136 |
+     | 3mm | 0.92 | 0.471 | 1.19 | 0.907 | 0.0984 | 0.225 |
+     | atax | 0.00364 | 0.00417 | 0.0039 | 0.00446 | 0.00145 | 0.00145 |
+     | bicg | 0.00277 | 0.00388 | 0.00402 | 0.00276 | 0.00118 | 0.0013 |
+     | cholesky | 0.858 | 0.266 | 0.327 | 0.858 | 0.082 | 0.083 |
+     | correlation | 0.996 | 0.136 | 0.14 | 0.996 | 0.0387 | 0.0404 |
+     | covariance | 1.7 | 0.135 | 0.139 | 1.7 | 0.0386 | 0.0402 |
+     | deriche | 0.13 | 0.138 | 0.153 | 0.129 | 0.121 | 0.121 |
+     | doitgen | 0.164 | 0.101 | 0.1 | 0.166 | 0.0942 | 0.0971 |
+     | durbin | 0.00188 | 0.00188 | 0.00188 | 0.00235 | 0.00235 | 0.00236 |
+     | fdtd-2d | 0.63 | 1.12 | 2.23 | 0.642 | 0.23 | 0.28 |
+     | floyd-warshall | 12.1 | 9.38 | 19 | 12.1 | 1.54 | 2.93 |
+     | gemm | 0.166 | 0.242 | 0.485 | 0.166 | 0.0478 | 0.0982 |
+     | gemver | 0.00726 | 0.00702 | 0.00683 | 0.00791 | 0.00191 | 0.00187 |
+     | gesummv | 0.00122 | 0.0017 | 0.00168 | 0.0012 | 0.00037 | 0.00039 |
+     | gramschmidt | 2.11 | 0.356 | 0.388 | 2.36 | 0.0882 | 0.114 |
+     | heat-3d | 1.21 | 1.3 | 1.61 | 1.22 | 0.424 | 0.534 |
+     | jacobi-1d | 0.000435 | 0.000904 | 0.00338 | 0.000821 | 0.0002 | 0.000407 |
+     | jacobi-2d | 0.623 | 0.756 | 2.78 | 0.619 | 0.154 | 0.3 |
+     | lu | 1.78 | 0.436 | 0.618 | 1.78 | 0.102 | 0.146 |
+     | ludcmp | 1.73 | 1.73 | 1.73 | 1.73 | 1.73 | 1.73 |
+     | mvt | 0.00532 | 0.0103 | 0.0101 | 0.0055 | 0.00127 | 0.00128 |
+     | nussinov | 2.19 | 2.24 | 2.06 | 2.17 | 0.519 | 0.518 |
+     | seidel-2d | 13.5 | 10.4 | 10.3 | 13.5 | 1.73 | 1.73 |
+     | symm | 0.754 | 0.747 | 0.801 | 0.808 | 0.754 | 0.816 |
+     | syr2k | 0.471 | 0.372 | 0.384 | 0.471 | 0.0833 | 0.0869 |
+     | syrk | 0.244 | 0.139 | 0.177 | 0.245 | 0.0344 | 0.0434 |
+     | trisolv | 0.00139 | 0.001 | 0.00132 | 0.00143 | 0.000383 | 0.00038 |
+     | trmm | 0.596 | 0.0775 | 0.0811 | 0.596 | 0.0155 | 0.0175 |
 
-     - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; every kernel whose recipe changed afterwards was measured again, and all kernels running under 20 ms with 30 repetitions (3 repetitions gave ratios off by up to 25% there).
-     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. No kernel is more than 5% behind Pluto (largest: trisolv 0.96, gemver 0.96, both sub-10 ms). At 1 thread the only kernel more than 5% behind is nussinov (0.92, see below).
+     - The table is one final run of all 29 kernels after a clean rebuild of Tadashi (suite: 98 tests, 5 skipped, 0 failures), with `tuned()` of `examples/pluto_recipes.py` (`TILE_SIZES`, `TUNING`): min of 5 runs, min of 30 for the kernels under 20 ms (3 repetitions gave ratios off by up to 25% there). All 29: legal, same output, no new warnings.
+     - 12 threads: Tadashi is nowhere more than 2% slower than Pluto (gemver 0.98, trisolv 0.99) and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. 1 thread: more than 5% behind only on nussinov (0.92, see below) and atax (0.94; 0.98 in the previous run of 30, a 4 ms kernel).
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
    - `[x]` **Point loops of the diamond tiles** (recipes only): one shift of the first point band after the tiling, `FULL_SHIFT_VAR(i, 1)` (fdtd-2d: `PARTIAL_SHIFT_VAR` per statement with `j`). Inside a tile `(2t - i) mod 32 + i = 2t - T1`, so the points are ordered by time step and then by space, as in Pluto's `(t, 2t + i)`.
      - isl then generates unit-stride inner loops without guards or divisions, one per statement. Pluto/Tadashi at 1T / 12T, before -> after: jacobi-1d 0.94 / 0.71 -> 3.72 / 2.08, jacobi-2d 3.0 / 1.71 -> 3.72 / 1.94, heat-3d 0.84 / 0.89 -> 0.93 / 0.99, fdtd-2d 1.38 / 0.94 -> 1.38 / 0.89 (unchanged within noise). All four: legal, same output, no new warnings.
