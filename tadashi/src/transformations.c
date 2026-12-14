@@ -744,12 +744,24 @@ isolate_option(__isl_take isl_set *tiles, __isl_take isl_space *band) {
 }
 
 /**
+ * Generate the part \p isolated, given as `{ [outer..., band] }`, of
+ * the band \p node separately from the rest.
+ */
+static __isl_give isl_schedule_node *
+isolate(__isl_take isl_schedule_node *node, __isl_take isl_set *isolated) {
+  isl_space *band = isl_schedule_node_band_get_space(node);
+  isl_union_set *options = isl_schedule_node_band_get_ast_build_options(node);
+  options = isl_union_set_union(options, isolate_option(isolated, band));
+  return isl_schedule_node_band_set_ast_build_options(node, options);
+}
+
+/**
  * Unroll-and-jam: unroll \p factor iterations of a loop into the body
  * of the loop below it.
  *
- * The loop is tiled with \p factor, its point loop is moved below the
- * next loop and unrolled.  Full tiles are isolated, so their unrolled
- * iterations need no guards; the other tiles are generated after them.
+ * The loop is tiled with \p factor and its point loop is moved below
+ * the next loop.  Full tiles are isolated and only their point loop is
+ * unrolled (without guards); the other tiles are generated after them.
  *
  * @param node Band node above a band node
  * @param factor Number of unrolled iterations
@@ -759,13 +771,11 @@ __isl_give isl_schedule_node *
 tadashi_unroll_and_jam(__isl_take isl_schedule_node *node, int factor) {
   node = tadashi_tile_1d(node, factor);
   node = tadashi_interchange(isl_schedule_node_first_child(node));
-  node = isl_schedule_node_band_member_set_ast_loop_type(node, 0,
-                                                         isl_ast_loop_unroll);
+  node = isl_schedule_node_band_member_set_isolate_ast_loop_type(
+      node, 0, isl_ast_loop_unroll);
   node = isl_schedule_node_first_child(node);
   isl_set *tiles = full_tiles(node, factor);
-  node = isl_schedule_node_ancestor(node, 3);
-  isl_space *band = isl_schedule_node_band_get_space(node);
-  isl_union_set *options = isl_schedule_node_band_get_ast_build_options(node);
-  options = isl_union_set_union(options, isolate_option(tiles, band));
-  return isl_schedule_node_band_set_ast_build_options(node, options);
+  isl_set *points = isl_set_add_dims(isl_set_copy(tiles), isl_dim_set, 2);
+  node = isolate(isl_schedule_node_parent(node), points);
+  return isolate(isl_schedule_node_ancestor(node, 2), tiles);
 }

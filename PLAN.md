@@ -169,35 +169,35 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      |---|---|---|---|---|---|---|
      | 2mm | 0.557 | 0.292 | 0.673 | 0.558 | 0.0632 | 0.136 |
      | 3mm | 0.934 | 0.478 | 1.19 | 0.917 | 0.0986 | 0.226 |
-     | atax | 0.00369 | 0.00543 | 0.00507 | 0.0045 | 0.00137 | 0.00153 |
-     | bicg | 0.00283 | 0.00419 | 0.00491 | 0.00278 | 0.00151 | 0.00167 |
+     | atax | 0.00364 | 0.00409 | 0.00401 | 0.00444 | 0.00127 | 0.00126 |
+     | bicg | 0.00279 | 0.00393 | 0.00396 | 0.00277 | 0.00121 | 0.00127 |
      | cholesky | 0.858 | 0.267 | 0.327 | 0.859 | 0.0819 | 0.0827 |
-     | correlation | 0.996 | 0.148 | 0.141 | 0.996 | 0.0418 | 0.0404 |
-     | covariance | 1.7 | 0.148 | 0.139 | 1.7 | 0.0412 | 0.0402 |
+     | correlation | 0.73 | 0.136 | 0.139 | 0.997 | 0.0385 | 0.0403 |
+     | covariance | 1.7 | 0.135 | 0.139 | 1.7 | 0.0383 | 0.0401 |
      | deriche | 0.131 | 0.138 | 0.15 | 0.13 | 0.121 | 0.121 |
      | doitgen | 0.165 | 0.101 | 0.0998 | 0.166 | 0.0948 | 0.0967 |
-     | durbin | 0.00188 | 0.00189 | 0.0019 | 0.00237 | 0.00235 | 0.00236 |
+     | durbin | 0.00188 | 0.00188 | 0.00188 | 0.00235 | 0.00235 | 0.00235 |
      | fdtd-2d | 0.643 | 1.1 | 2.23 | 0.65 | 0.231 | 0.282 |
      | floyd-warshall | 12.1 | 9.56 | 19 | 12.1 | 1.58 | 2.92 |
      | gemm | 0.164 | 0.242 | 0.482 | 0.169 | 0.0479 | 0.0979 |
-     | gemver | 0.00724 | 0.00696 | 0.00664 | 0.00783 | 0.00188 | 0.00186 |
-     | gesummv | 0.00128 | 0.00175 | 0.00244 | 0.00125 | 0.000405 | 0.000412 |
+     | gemver | 0.0073 | 0.00671 | 0.00668 | 0.00793 | 0.00196 | 0.00189 |
+     | gesummv | 0.00125 | 0.00209 | 0.00178 | 0.0012 | 0.000382 | 0.000391 |
      | gramschmidt | 2.36 | 0.353 | 0.385 | 2.36 | 0.0896 | 0.111 |
      | heat-3d | 1.21 | 1.75 | 1.62 | 1.21 | 0.543 | 0.539 |
-     | jacobi-1d | 0.000438 | 0.000909 | 0.00338 | 0.000825 | 0.000195 | 0.000406 |
+     | jacobi-1d | 0.000435 | 0.000905 | 0.00338 | 0.000821 | 0.000195 | 0.000405 |
      | jacobi-2d | 0.626 | 0.75 | 2.79 | 0.62 | 0.153 | 0.298 |
      | lu | 1.79 | 0.434 | 0.62 | 1.78 | 0.102 | 0.146 |
      | ludcmp | 1.73 | 1.72 | 1.73 | 1.72 | 1.74 | 1.73 |
-     | mvt | 0.00536 | 0.00996 | 0.0103 | 0.00571 | 0.00174 | 0.00176 |
+     | mvt | 0.0052 | 0.0099 | 0.0102 | 0.0056 | 0.00132 | 0.0013 |
      | nussinov | 2.18 | 2.24 | 2.06 | 2.18 | 0.524 | 0.578 |
      | seidel-2d | 13.5 | 10.4 | 10.4 | 13.5 | 1.74 | 1.73 |
      | symm | 0.772 | 0.76 | 0.795 | 0.769 | 0.781 | 0.778 |
-     | syr2k | 0.472 | 0.37 | 0.384 | 0.471 | 0.0832 | 0.0869 |
+     | syr2k | 0.471 | 0.37 | 0.381 | 0.471 | 0.0829 | 0.0867 |
      | syrk | 0.243 | 0.139 | 0.177 | 0.245 | 0.0346 | 0.0443 |
-     | trisolv | 0.00136 | 0.000997 | 0.00128 | 0.00143 | 0.000376 | 0.000376 |
-     | trmm | 0.594 | 0.0884 | 0.0813 | 0.595 | 0.0183 | 0.0176 |
+     | trisolv | 0.00149 | 0.00102 | 0.000978 | 0.00145 | 0.000397 | 0.00038 |
+     | trmm | 0.593 | 0.0773 | 0.0809 | 0.594 | 0.0154 | 0.0172 |
 
-     - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; the four diamond kernels, trisolv and gemver (30 repetitions) were measured again after their recipes changed.
+     - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; every kernel whose recipe changed afterwards was measured again, and all kernels running under 20 ms with 30 repetitions (3 repetitions gave ratios off by up to 25% there).
      - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. No kernel is more than 5% behind Pluto.
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
    - `[x]` **Point loops of the diamond tiles** (recipes only): one shift of the first point band after the tiling, `FULL_SHIFT_VAR(i, 1)` (fdtd-2d: `PARTIAL_SHIFT_VAR` per statement with `j`). Inside a tile `(2t - i) mod 32 + i = 2t - T1`, so the points are ordered by time step and then by space, as in Pluto's `(t, 2t + i)`.
@@ -219,7 +219,11 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - correlation: `[69, UNROLL_AND_JAM, 8]`: 0.77 / 0.79 -> 0.95 / 0.97.
      - trisolv: `[11, UNROLL_AND_JAM, 8], [10, SET_LOOP_OPT, 0, ATOMIC]`. With 30 repetitions the gap was real (0.78 / 0.78; the 3-repetition runs gave 0.84-1.27 at 12T). Pluto unroll-and-jams the row loop and runs the tile on the diagonal inside the parallel loop; isl split that tile off and ran it after the loop, `ATOMIC` on the parallel tile loop keeps it inside. After: 12T 1.00 (0.376 ms both); 1T Tadashi 1.00 ms, Pluto 0.93-1.29 ms between runs.
      - gemver: `[22, UNROLL_AND_JAM, 8], [7, SET_LOOP_OPT, 0, SEPARATE]`: 0.85 / 0.91-1.09 -> 0.98 / 1.01 (30 repetitions). The fused first nest had `if (j <= 1999)` around one statement in the innermost loop (pet bounds the domain of that statement by the array size); `SEPARATE` generates a second loop for the other part instead.
-     - Tried without gain: tile sizes other than 32 (trmm, cholesky, covariance, jacobi-1d), other point loop orders of trmm and covariance.
+     - gesummv: `[23, UNROLL_AND_JAM, 8], [11, UNROLL_AND_JAM, 8]` (both products, as Pluto): 12T 0.91-0.94 -> 1.02-1.05; 1T is noisy for both tools (Tadashi 1.4-2.1 ms, Pluto 1.6-1.9 ms over five runs of 30).
+     - `TILE_SIZES` (tile sizes other than Pluto's 32 for the vectorised loop of the product nest): covariance and correlation `(32, 128, 32)`: 0.94 / 0.97 -> 1.03 / 1.05; trmm `(40, 32, 32)`: 0.92 / 0.93 -> 1.05 / 1.12. These are tuned to the LARGE dataset and 12 threads (trmm: the tiled loop is also the parallel loop; 128 gave 1.04 / 0.95, 100 gave 1.08 / 1.13).
+     - `UNROLL_AND_JAM` now unrolls only the isolated full tiles (`isolate` loop type on the point band, which gets its own `isolate` option); the other tiles are a plain loop. The generated code has no nested guards any more; runtimes did not change measurably (so the guards in the remainder were not the cause of the trmm gap).
+     - Re-measured with 30 repetitions: atax 0.98 / 0.99, bicg 1.01 / 1.05, durbin 1.00 / 1.00, mvt 1.03 / 0.98, jacobi-1d 3.7 / 2.1.
+     - Tried without gain: unroll-and-jam of the other nests of covariance and trmm, factor 16, tile sizes other than 32 (trmm, cholesky, covariance, jacobi-1d), other point loop orders of trmm and covariance.
      - `tests/test_pluto_recipes.py`: tuned recipes legal; cholesky and trmm (tuned) keep output and pragmas with the SMALL dataset (with MINI the tile loops have one iteration and correctly get no pragma).
      - Conclusion: with `UNROLL_AND_JAM` Pluto's speed is matched within 1.2x on every kernel which runs longer than a millisecond; where an interchange is legal it beats unroll-and-jam.
 

@@ -7,7 +7,9 @@ polyhedral compiler Pluto (`polycc`, default flags) finds for it:
 tiling with tiles of 32, loop fusion/distribution, statement
 reordering, skewing, tile wavefronts and parallel loops (everything
 except unroll-and-jam).  `TUNING` holds the transformations which
-make up for it (unroll-and-jam or a loop interchange); `tuned(kernel)` is both.
+make up for it (unroll-and-jam, a loop interchange or a loop option),
+`TILE_SIZES` the tile sizes which differ from Pluto's; `tuned(kernel)`
+applies all of them.
 
 Print the code of a kernel optimised this way:
 
@@ -267,12 +269,32 @@ TUNING = {
     "trisolv": [[11, T.UNROLL_AND_JAM, 8], [10, T.SET_LOOP_OPT, 0, ATOMIC]],
     # A separate loop for the part where only one of the fused statements runs.
     "gemver": [[22, T.UNROLL_AND_JAM, 8], [7, T.SET_LOOP_OPT, 0, SEPARATE]],
+    "gesummv": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
 }
 
 
+# Tile sizes used instead of Pluto's 32, by the node of the `TILE` step: a
+# longer vectorised loop (LARGE dataset, 12 threads).
+TILE_SIZES = {
+    "covariance": {21: (32, 128, 32)},
+    "correlation": {46: (32, 128, 32)},
+    "trmm": {3: (40, 32, 32)},
+}
+
+
+def retiled(benchmark: str) -> list:
+    """Pluto's schedule of `benchmark` with the tile sizes of `TILE_SIZES`."""
+    sizes = TILE_SIZES.get(benchmark, {})
+    return [
+        [idx, tr, *sizes[idx]] if tr in TILE.values() and idx in sizes else step
+        for step in RECIPES[benchmark]
+        for idx, tr in [step[:2]]
+    ]
+
+
 def tuned(benchmark: str) -> list:
-    """Pluto's schedule of `benchmark` followed by its tuning."""
-    return RECIPES[benchmark] + TUNING.get(benchmark, [])
+    """Pluto's schedule of `benchmark`, retiled and followed by its tuning."""
+    return retiled(benchmark) + TUNING.get(benchmark, [])
 
 
 def optimised(benchmark: str, **polybench_kwargs) -> Polybench:

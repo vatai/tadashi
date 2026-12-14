@@ -9,7 +9,7 @@ from tadashi.apps import Polybench
 from tadashi.node_type import NodeType
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "examples"))
-from pluto_recipes import RECIPES, TUNING, tuned
+from pluto_recipes import RECIPES, TILE_SIZES, TUNING, tuned
 
 # One kernel per kind of optimisation: statement reordering, scalar
 # embedding with a tile wavefront, diamond tiling.
@@ -33,7 +33,7 @@ class TestPlutoRecipes(unittest.TestCase):
                 self.assertTrue(self._transformed(benchmark).legal)
 
     def test_tuned_recipes_are_legal(self):
-        for benchmark in TUNING:
+        for benchmark in set(TUNING) | set(TILE_SIZES):
             with self.subTest(benchmark=benchmark):
                 self.assertTrue(self._transformed(benchmark, tuned).legal)
 

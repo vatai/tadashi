@@ -381,15 +381,16 @@ class TestInvariants(unittest.TestCase):
         self.assertEqual(self._output(transformed), self._output(app))
 
     def test_unroll_and_jam_isolates_full_tiles(self):
-        """The 4 unrolled iterations of a full tile come before any guard."""
+        """Full tiles: 4 unrolled iterations; the rest: a loop; no guards."""
         app = Simple("tests/unroll_and_jam.c", Pet())
         outer, inner = app.scops[0].schedule_tree[1:3]
         self.assertFalse(inner.valid_transformation(TrEnum.UNROLL_AND_JAM))
         self.assertFalse(outer.valid_args(TrEnum.UNROLL_AND_JAM, 1))
         self.assertTrue(outer.transform(TrEnum.UNROLL_AND_JAM, 4))
         transformed = app.generate_code()
-        full_tiles = transformed.source.read_text().split("if (")[0]
-        self.assertEqual(full_tiles.count("] += "), 4)
+        code = transformed.source.read_text()
+        self.assertEqual(code.count("] += "), 5)
+        self.assertNotIn("if (", code)
         self.assertEqual(self._output(transformed), self._output(app))
 
     def _polly_output(self, app: Simple) -> bytes:
