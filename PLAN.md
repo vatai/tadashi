@@ -194,11 +194,11 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | symm | 0.772 | 0.76 | 0.795 | 0.769 | 0.781 | 0.778 |
      | syr2k | 0.472 | 0.37 | 0.384 | 0.471 | 0.0832 | 0.0869 |
      | syrk | 0.243 | 0.139 | 0.177 | 0.245 | 0.0346 | 0.0443 |
-     | trisolv | 0.0016 | 0.00156 | 0.00157 | 0.00154 | 0.000687 | 0.000577 |
+     | trisolv | 0.00136 | 0.000997 | 0.00128 | 0.00143 | 0.000376 | 0.000376 |
      | trmm | 0.594 | 0.0884 | 0.0813 | 0.595 | 0.0183 | 0.0176 |
 
-     - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; the four diamond kernels were measured again after their point loops were fixed.
-     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. Largest remaining gaps: trisolv (1.19x, sub-millisecond), fdtd-2d (1.13x), gemver (1.10x).
+     - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; the four diamond kernels and trisolv (30 repetitions) were measured again after their recipes changed.
+     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. Largest remaining gaps: fdtd-2d (1.13x), gemver (1.10x).
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
    - `[x]` **Point loops of the diamond tiles** (recipes only): one shift of the first point band after the tiling, `FULL_SHIFT_VAR(i, 1)` (fdtd-2d: `PARTIAL_SHIFT_VAR` per statement with `j`). Inside a tile `(2t - i) mod 32 + i = 2t - T1`, so the points are ordered by time step and then by space, as in Pluto's `(t, 2t + i)`.
      - isl then generates unit-stride inner loops without guards or divisions, one per statement. Pluto/Tadashi at 1T / 12T, before -> after: jacobi-1d 0.94 / 0.71 -> 3.72 / 2.08, jacobi-2d 3.0 / 1.71 -> 3.72 / 1.94, heat-3d 0.84 / 0.89 -> 0.93 / 0.99, fdtd-2d 1.38 / 0.94 -> 1.38 / 0.89 (unchanged within noise). All four: legal, same output, no new warnings.
@@ -216,6 +216,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - trmm: `[8, UNROLL_AND_JAM, 8]`: 0.80 / 0.82 -> 0.92 / 0.96.
      - covariance: `[39, UNROLL_AND_JAM, 8]`: 0.80 / 0.80 -> 0.94 / 0.98.
      - correlation: `[69, UNROLL_AND_JAM, 8]`: 0.77 / 0.79 -> 0.95 / 0.97.
+     - trisolv: `[11, UNROLL_AND_JAM, 8], [10, SET_LOOP_OPT, 0, ATOMIC]`. With 30 repetitions the gap was real (0.78 / 0.78; the 3-repetition runs gave 0.84-1.27 at 12T). Pluto unroll-and-jams the row loop and runs the tile on the diagonal inside the parallel loop; isl split that tile off and ran it after the loop, `ATOMIC` on the parallel tile loop keeps it inside. After: 12T 1.00 (0.376 ms both); 1T Tadashi 1.00 ms, Pluto 0.93-1.29 ms between runs.
      - Tried without gain: tile sizes other than 32 (trmm, cholesky, covariance, jacobi-1d), other point loop orders of trmm and covariance.
      - `tests/test_pluto_recipes.py`: tuned recipes legal; cholesky and trmm (tuned) keep output and pragmas with the SMALL dataset (with MINI the tile loops have one iteration and correctly get no pragma).
      - Conclusion: with `UNROLL_AND_JAM` Pluto's speed is matched within 1.2x on every kernel which runs longer than a millisecond; where an interchange is legal it beats unroll-and-jam.

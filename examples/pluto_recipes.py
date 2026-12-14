@@ -20,6 +20,7 @@ Print the code of a kernel optimised this way:
 import sys
 
 from tadashi import TrEnum as T
+from tadashi.scop import AstLoopType
 from tadashi.apps import Polybench
 
 # Distribute `for i {for j S1; for k for j S2}`, tile both nests as (i, j[, k]).
@@ -33,6 +34,7 @@ SYRK_LIKE = [
 ]
 
 TILE = {1: T.TILE_1D, 2: T.TILE_2D, 3: T.TILE_3D}
+ATOMIC = AstLoopType.ATOMIC.value
 
 
 def tile_parallel(node_idx: int, num_dims: int, *point_loops_to_sink: int) -> list:
@@ -259,6 +261,8 @@ TUNING = {
     "trmm": [[8, T.UNROLL_AND_JAM, 8]],
     "covariance": [[39, T.UNROLL_AND_JAM, 8]],
     "correlation": [[69, T.UNROLL_AND_JAM, 8]],
+    # Also keep the tile on the diagonal inside the parallel loop (atomic).
+    "trisolv": [[11, T.UNROLL_AND_JAM, 8], [10, T.SET_LOOP_OPT, 0, ATOMIC]],
 }
 
 
