@@ -185,7 +185,8 @@ RECIPES = {
     + [[1, T.PARTIAL_SHIFT_VAR, statement, 2, -1] for statement in [1, 2, 3]]
     + tile_wavefront(1, 3)
     + [[5, T.PARTIAL_SHIFT_VAR, 0, 1, 1]]
-    + [[5, T.PARTIAL_SHIFT_VAR, statement, 2, 1] for statement in [1, 2, 3]],
+    + [[5, T.PARTIAL_SHIFT_VAR, statement, 2, 1] for statement in [1, 2, 3]]
+    + [[6, T.INTERCHANGE]],
     # `x[i] /= L[i][i]` is embedded in the `j` loop at `j = i`.
     "trisolv": [[2, T.SPLIT, 1], [7, T.FULL_FUSE], [7, T.PARTIAL_SHIFT_VAR, 1, 0, 1]]
     + tile_wavefront(6, 2)

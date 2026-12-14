@@ -177,7 +177,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | deriche | 0.131 | 0.138 | 0.15 | 0.13 | 0.121 | 0.121 |
      | doitgen | 0.165 | 0.101 | 0.0998 | 0.166 | 0.0948 | 0.0967 |
      | durbin | 0.00188 | 0.00189 | 0.0019 | 0.00237 | 0.00235 | 0.00236 |
-     | fdtd-2d | 0.656 | 1.62 | 2.23 | 0.671 | 0.318 | 0.283 |
+     | fdtd-2d | 0.643 | 1.1 | 2.23 | 0.65 | 0.231 | 0.282 |
      | floyd-warshall | 12.1 | 9.56 | 19 | 12.1 | 1.58 | 2.92 |
      | gemm | 0.164 | 0.242 | 0.482 | 0.169 | 0.0479 | 0.0979 |
      | gemver | 0.0078 | 0.00828 | 0.00708 | 0.00808 | 0.00224 | 0.00204 |
@@ -198,10 +198,11 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | trmm | 0.594 | 0.0884 | 0.0813 | 0.595 | 0.0183 | 0.0176 |
 
      - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; the four diamond kernels and trisolv (30 repetitions) were measured again after their recipes changed.
-     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. Largest remaining gaps: fdtd-2d (1.13x), gemver (1.10x).
+     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. Largest remaining gap: gemver (1.10x, sub-millisecond, 3 repetitions).
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
    - `[x]` **Point loops of the diamond tiles** (recipes only): one shift of the first point band after the tiling, `FULL_SHIFT_VAR(i, 1)` (fdtd-2d: `PARTIAL_SHIFT_VAR` per statement with `j`). Inside a tile `(2t - i) mod 32 + i = 2t - T1`, so the points are ordered by time step and then by space, as in Pluto's `(t, 2t + i)`.
      - isl then generates unit-stride inner loops without guards or divisions, one per statement. Pluto/Tadashi at 1T / 12T, before -> after: jacobi-1d 0.94 / 0.71 -> 3.72 / 2.08, jacobi-2d 3.0 / 1.71 -> 3.72 / 1.94, heat-3d 0.84 / 0.89 -> 0.93 / 0.99, fdtd-2d 1.38 / 0.94 -> 1.38 / 0.89 (unchanged within noise). All four: legal, same output, no new warnings.
+     - fdtd-2d additionally needs `[6, INTERCHANGE]`: Pluto's point loops are `(t, t + i, t + j)`, the tiling hyperplanes are `(t - j, t + j, t + i)`, so the innermost loop ran over `i` (a whole row per iteration). With `j` innermost: 1.38 / 0.89 -> 2.03 / 1.23. `SEPARATE` on the point loops (to remove the remaining guards) made it slower (0.97 / 0.95).
      - Conclusion: no change to `TILE_nD` is needed for Pluto's point loops; the jacobi-1d gap came from the diagonal point loops, not from OpenMP.
    - `[x]` **Unroll-and-jam: `TrEnum.UNROLL_AND_JAM(factor)`** (approved by the user, name kept), on a band above a band.
      - `tadashi_unroll_and_jam` (`transformations.c`): `TILE_1D(factor)`, point loop interchanged below the next loop, `unroll` loop type, and an isl `isolate` option on the tile loop so that full tiles are generated first, without guards, and the remaining tiles after them.
