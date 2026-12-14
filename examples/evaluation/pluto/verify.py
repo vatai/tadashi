@@ -16,7 +16,7 @@ from pathlib import Path
 from subprocess import run
 
 sys.path.insert(0, str(Path(__file__).parents[2]))
-from pluto_recipes import RECIPES
+from pluto_recipes import RECIPES, tuned
 
 from tadashi.apps import Polybench
 
@@ -74,7 +74,7 @@ def build_apps(benchmark: str, args: argparse.Namespace) -> tuple:
     options = [f"-D{args.dataset}_DATASET", "-O3", "-fopenmp"]
     original = Polybench(benchmark, compiler_options=options)
     scop = original.scops[0]
-    scop.transform_list(RECIPES[benchmark])
+    scop.transform_list(tuned(benchmark))
     transformed = original.generate_code(ensure_legality=False)
     apps = {"original": original, "tadashi": transformed}
     if args.pluto_dir and (pluto := pluto_app(args.pluto_dir, original)):
