@@ -152,14 +152,16 @@ RECIPES = {
     "jacobi-1d": [[1, T.SCALE, 2], [1, T.FULL_SHIFT_VAR, 1, -1]]
     + [[1, T.PARTIAL_SHIFT_VAL, 1, 1], [7, T.FULL_SHIFT_VAL, 1]]
     + [[4, T.FULL_SHIFT_VAR, 0, 2], [7, T.FULL_SHIFT_VAR, 0, 2], [2, T.FULL_FUSE]]
-    + tile_wavefront(1, 2),
+    + tile_wavefront(1, 2)
+    + [[4, T.FULL_SHIFT_VAR, 1, 1]],
     # Diamond tiling: hyperplanes `(2t - i, 2t + i, 2t + j)`.
     "jacobi-2d": [[1, T.SCALE, 2], [1, T.FULL_SHIFT_VAR, 1, -1]]
     + [[1, T.PARTIAL_SHIFT_VAL, 1, 1]]
     + [[8, T.FULL_SHIFT_VAL, 1], [9, T.FULL_SHIFT_VAL, 1]]
     + [[band, T.FULL_SHIFT_VAR, 0, 2] for band in [4, 5, 8, 9]]
     + [[2, T.FULL_FUSE], [3, T.FULL_FUSE]]
-    + tile_wavefront(1, 3),
+    + tile_wavefront(1, 3)
+    + [[5, T.FULL_SHIFT_VAR, 1, 1]],
     # Diamond tiling: hyperplanes `(2t - i, 2t + i, 2t + j, 2t + k)`; the fourth
     # tile loop is created below the first three and moved up.
     "heat-3d": [[1, T.SCALE, 2], [1, T.FULL_SHIFT_VAR, 1, -1]]
@@ -169,7 +171,8 @@ RECIPES = {
     + [[2, T.FULL_FUSE], [3, T.FULL_FUSE], [4, T.FULL_FUSE]]
     + [[4, T.TILE_1D, 32], [1, T.TILE_3D, 32, 32, 32]]
     + [[6, T.INTERCHANGE], [5, T.INTERCHANGE], [4, T.INTERCHANGE]]
-    + [[1, T.SKEW, 1], [2, T.SET_PARALLEL, 0]],
+    + [[1, T.SKEW, 1], [2, T.SET_PARALLEL, 0]]
+    + [[6, T.FULL_SHIFT_VAR, 1, 1]],
     # Hyperplanes `(t - j, t + j, t + i)`, with `i = 0` for the statement without
     # an `i` loop and the last statement shifted by `(0, 1, 1)`.
     "fdtd-2d": [[band, T.INTERCHANGE] for band in [7, 11, 15]]
@@ -178,7 +181,9 @@ RECIPES = {
     + [[2, T.FULL_FUSE], [3, T.FULL_FUSE], [3, T.PARTIAL_SHIFT_VAR, 0, 0, 1]]
     + [[1, T.PARTIAL_SHIFT_VAR, 0, 1, -1]]
     + [[1, T.PARTIAL_SHIFT_VAR, statement, 2, -1] for statement in [1, 2, 3]]
-    + tile_wavefront(1, 3),
+    + tile_wavefront(1, 3)
+    + [[5, T.PARTIAL_SHIFT_VAR, 0, 1, 1]]
+    + [[5, T.PARTIAL_SHIFT_VAR, statement, 2, 1] for statement in [1, 2, 3]],
     # `x[i] /= L[i][i]` is embedded in the `j` loop at `j = i`.
     "trisolv": [[2, T.SPLIT, 1], [7, T.FULL_FUSE], [7, T.PARTIAL_SHIFT_VAR, 1, 0, 1]]
     + tile_wavefront(6, 2)
