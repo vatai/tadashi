@@ -183,7 +183,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | gemver | 0.0073 | 0.00671 | 0.00668 | 0.00793 | 0.00196 | 0.00189 |
      | gesummv | 0.00125 | 0.00209 | 0.00178 | 0.0012 | 0.000382 | 0.000391 |
      | gramschmidt | 2.36 | 0.353 | 0.385 | 2.36 | 0.0896 | 0.111 |
-     | heat-3d | 1.21 | 1.75 | 1.62 | 1.21 | 0.543 | 0.539 |
+     | heat-3d | 1.22 | 1.3 | 1.64 | 1.23 | 0.424 | 0.537 |
      | jacobi-1d | 0.000435 | 0.000905 | 0.00338 | 0.000821 | 0.000195 | 0.000405 |
      | jacobi-2d | 0.626 | 0.75 | 2.79 | 0.62 | 0.153 | 0.298 |
      | lu | 1.79 | 0.434 | 0.62 | 1.78 | 0.102 | 0.146 |
@@ -198,7 +198,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | trmm | 0.593 | 0.0773 | 0.0809 | 0.594 | 0.0154 | 0.0172 |
 
      - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules; every kernel whose recipe changed afterwards was measured again, and all kernels running under 20 ms with 30 repetitions (3 repetitions gave ratios off by up to 25% there).
-     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. No kernel is more than 5% behind Pluto.
+     - 12 threads: Tadashi is at most 1.2x slower than Pluto on all 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. No kernel is more than 5% behind Pluto (largest: trisolv 0.96, gemver 0.96, both sub-10 ms). At 1 thread the only kernel more than 5% behind is nussinov (0.92, see below; gesummv is too noisy to tell).
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
    - `[x]` **Point loops of the diamond tiles** (recipes only): one shift of the first point band after the tiling, `FULL_SHIFT_VAR(i, 1)` (fdtd-2d: `PARTIAL_SHIFT_VAR` per statement with `j`). Inside a tile `(2t - i) mod 32 + i = 2t - T1`, so the points are ordered by time step and then by space, as in Pluto's `(t, 2t + i)`.
      - isl then generates unit-stride inner loops without guards or divisions, one per statement. Pluto/Tadashi at 1T / 12T, before -> after: jacobi-1d 0.94 / 0.71 -> 3.72 / 2.08, jacobi-2d 3.0 / 1.71 -> 3.72 / 1.94, heat-3d 0.84 / 0.89 -> 0.93 / 0.99, fdtd-2d 1.38 / 0.94 -> 1.38 / 0.89 (unchanged within noise). All four: legal, same output, no new warnings.
@@ -223,7 +223,9 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - `TILE_SIZES` (tile sizes other than Pluto's 32 for the vectorised loop of the product nest): covariance and correlation `(32, 128, 32)`: 0.94 / 0.97 -> 1.03 / 1.05; trmm `(40, 32, 32)`: 0.92 / 0.93 -> 1.05 / 1.12. These are tuned to the LARGE dataset and 12 threads (trmm: the tiled loop is also the parallel loop; 128 gave 1.04 / 0.95, 100 gave 1.08 / 1.13).
      - `UNROLL_AND_JAM` now unrolls only the isolated full tiles (`isolate` loop type on the point band, which gets its own `isolate` option); the other tiles are a plain loop. The generated code has no nested guards any more; runtimes did not change measurably (so the guards in the remainder were not the cause of the trmm gap).
      - Re-measured with 30 repetitions: atax 0.98 / 0.99, bicg 1.01 / 1.05, durbin 1.00 / 1.00, mvt 1.03 / 0.98, jacobi-1d 3.7 / 2.1.
-     - Tried without gain: unroll-and-jam of the other nests of covariance and trmm, factor 16, tile sizes other than 32 (trmm, cholesky, covariance, jacobi-1d), other point loop orders of trmm and covariance.
+     - heat-3d: `TILE_SIZES {4: (128,)}`, i.e. the innermost `k` loop is not tiled (N = 120): 0.93 / 0.99 -> 1.26 / 1.26.
+     - nussinov (1T 0.92, 12T 1.10): not changed. Pluto's code marks the `j` tile loop parallel without a wavefront, which Tadashi rejects as illegal; measured: Pluto's binary gives the output of the original with 1 thread and a **different output in 5 of 5 runs with 12 threads** (MEDIUM dataset), i.e. it has a data race. Tadashi's wavefront visits the same tiles along anti-diagonals, which costs 8% on 1 thread; tile sizes 16, 64, (32, 128), (128, 32) did not help.
+     - Tried without gain: unroll-and-jam of the other nests of covariance and trmm, factor 16, other tile sizes for cholesky and jacobi-1d, other point loop orders of trmm and covariance.
      - `tests/test_pluto_recipes.py`: tuned recipes legal; cholesky and trmm (tuned) keep output and pragmas with the SMALL dataset (with MINI the tile loops have one iteration and correctly get no pragma).
      - Conclusion: with `UNROLL_AND_JAM` Pluto's speed is matched within 1.2x on every kernel which runs longer than a millisecond; where an interchange is legal it beats unroll-and-jam.
 
