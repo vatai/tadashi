@@ -7,7 +7,7 @@ polyhedral compiler Pluto (`polycc`, default flags) finds for it:
 tiling with tiles of 32, loop fusion/distribution, statement
 reordering, skewing, tile wavefronts and parallel loops (everything
 except unroll-and-jam).  `TUNING` holds the transformations which
-make up for the missing unroll-and-jam; `tuned(kernel)` is both.
+make up for it (unroll-and-jam or a loop interchange); `tuned(kernel)` is both.
 
 Print the code of a kernel optimised this way:
 
@@ -20,7 +20,6 @@ Print the code of a kernel optimised this way:
 import sys
 
 from tadashi import TrEnum as T
-from tadashi.scop import AstLoopType
 from tadashi.apps import Polybench
 
 # Distribute `for i {for j S1; for k for j S2}`, tile both nests as (i, j[, k]).
@@ -245,23 +244,16 @@ RECIPES = {
 }
 
 
-def unroll_and_jam(node_idx: int, factor: int) -> list:
-    """Unroll `factor` iterations of a loop into the body of the loop below it."""
-    return [
-        [node_idx, T.TILE_1D, factor],
-        [node_idx + 1, T.INTERCHANGE],
-        [node_idx + 2, T.SET_LOOP_OPT, 0, AstLoopType.UNROLL.value],
-    ]
-
-
 # Applied after `RECIPES`, where Pluto is faster because of its unroll-and-jam.
 TUNING = {
     # Point loops `(i, k, j)`: the compiler vectorises the innermost `j`.
     "syrk": [[15, T.INTERCHANGE]],
     "cholesky": [[6, T.INTERCHANGE]],
-    # Larger factors are slower: the unrolled iterations of a partial tile are guarded.
-    "covariance": unroll_and_jam(39, 4),
-    "correlation": unroll_and_jam(69, 4),
+    # Pluto's unroll-and-jam of the middle point loop.
+    "syr2k": [[15, T.UNROLL_AND_JAM, 4]],
+    "trmm": [[8, T.UNROLL_AND_JAM, 8]],
+    "covariance": [[39, T.UNROLL_AND_JAM, 8]],
+    "correlation": [[69, T.UNROLL_AND_JAM, 8]],
 }
 
 

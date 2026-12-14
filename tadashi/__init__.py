@@ -28,6 +28,7 @@ class TrEnum(StrEnum):
     FULL_SHIFT_PARAM = auto()
     PARTIAL_SHIFT_PARAM = auto()
     SKEW = auto()
+    UNROLL_AND_JAM = auto()
     SET_PARALLEL = auto()
     SET_LOOP_OPT = auto()
 

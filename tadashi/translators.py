@@ -670,4 +670,4 @@ class Polly(Translator):
 
     @staticmethod
     def tr_block() -> list[TrEnum]:
-        return [TrEnum.SET_PARALLEL, TrEnum.SET_LOOP_OPT]
+        return [TrEnum.SET_PARALLEL, TrEnum.SET_LOOP_OPT, TrEnum.UNROLL_AND_JAM]

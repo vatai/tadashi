@@ -74,6 +74,10 @@ def skew(scop: Scop, coeff: int):
     scop.ptr_ccscop.current_node = tadashi_skew(scop.ptr_ccscop.current_node, coeff)
 
 @cython.ccall
+def unroll_and_jam(scop: Scop, factor: int):
+    scop.ptr_ccscop.current_node = tadashi_unroll_and_jam(scop.ptr_ccscop.current_node, factor)
+
+@cython.ccall
 def set_parallel(scop: Scop, num_threads: int):
     scop.ptr_ccscop.current_node = tadashi_set_parallel(scop.ptr_ccscop.current_node, num_threads)
 

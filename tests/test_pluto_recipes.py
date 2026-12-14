@@ -15,7 +15,7 @@ from pluto_recipes import RECIPES, TUNING, tuned
 # embedding with a tile wavefront, diamond tiling.
 REPRESENTATIVES = ["atax", "trisolv", "jacobi-1d"]
 # Loop interchange and unroll-and-jam on top of Pluto's schedule.
-TUNED_REPRESENTATIVES = ["cholesky", "covariance"]
+TUNED_REPRESENTATIVES = ["cholesky", "trmm"]
 
 
 class TestPlutoRecipes(unittest.TestCase):

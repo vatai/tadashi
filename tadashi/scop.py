@@ -656,6 +656,23 @@ class SkewInfo(TransformInfo):
 
 
 @register
+class UnrollAndJamInfo(TransformInfo):
+    arg_help = ["Number of iterations unrolled into the loop below"]
+
+    @classmethod
+    def valid(cls, node: Node) -> bool:
+        return _is_band_above_band(node) and cls._has_args(node)
+
+    @staticmethod
+    def valid_args(node: Node, factor: int) -> bool:
+        return factor > 1
+
+    @staticmethod
+    def available_args(node: Node) -> list:
+        return [LowerUpperBound(lower=2, upper=None)]
+
+
+@register
 class SetParallelInfo(TransformInfo):
     arg_help = ["omp num_threads"]
 

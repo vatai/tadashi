@@ -108,53 +108,114 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - `verify.py` no longer counts unused pre-scop iterators as new warnings (criterion 2): all 7 recipes report no new warnings, legal, same output (`--dataset SMALL`).
    - Suite (local machine): 92 tests, 5 skipped, the same 3 failures as in Step 3.
 
-5. `[~]` **Reproduce Pluto optimizations and benchmark across all 29 PolyBench kernels.**
+5. `[x]` **Reproduce Pluto optimizations and benchmark across all 29 PolyBench kernels.**
    - `[x]` Group A1 (7 kernels: `gemm`, `syrk`, `syr2k`, `trmm`, `mvt`, `gemver`, `doitgen`) reproduced with existing transformations; recipes in `examples/evaluation/pluto/verify.py`. All: `scop.legal == True`, identical dumped arrays (gcc and clang, 12 threads), no pragma/iterator warnings. Runtime in seconds, `LARGE_DATASET`, gcc `-O3 -fopenmp`, min of 3, 12-thread machine:
 
      | Kernel | orig 1T | Tadashi 1T | Pluto 1T | orig 12T | Tadashi 12T | Pluto 12T |
      |---|---|---|---|---|---|---|
-     | 2mm | 0.557 | 0.291 | 0.672 | 0.556 | 0.063 | 0.135 |
-     | 3mm | 0.92 | 0.473 | 1.19 | 0.923 | 0.0977 | 0.224 |
-     | atax | 0.00366 | 0.00413 | 0.00479 | 0.00447 | 0.00152 | 0.00158 |
-     | bicg | 0.00283 | 0.0052 | 0.00479 | 0.00283 | 0.00134 | 0.00151 |
-     | cholesky | 0.858 | 0.265 | 0.326 | 0.859 | 0.0819 | 0.0823 |
-     | correlation | 0.996 | 0.168 | 0.14 | 0.998 | 0.0478 | 0.0403 |
-     | covariance | 1.7 | 0.15 | 0.139 | 1.7 | 0.0438 | 0.0402 |
-     | deriche | 0.131 | 0.138 | 0.153 | 0.131 | 0.121 | 0.121 |
-     | doitgen | 0.164 | 0.101 | 0.0991 | 0.165 | 0.0946 | 0.096 |
-     | durbin | 0.00188 | 0.00188 | 0.00189 | 0.00235 | 0.00235 | 0.00236 |
-     | fdtd-2d | 0.623 | 1.61 | 2.22 | 0.654 | 0.302 | 0.281 |
-     | floyd-warshall | 12.1 | 9.28 | 18.6 | 12 | 1.56 | 2.92 |
-     | gemm | 0.164 | 0.241 | 0.482 | 0.166 | 0.0477 | 0.0979 |
-     | gemver | 0.00764 | 0.00878 | 0.00707 | 0.00801 | 0.00246 | 0.00239 |
-     | gesummv | 0.00144 | 0.00149 | 0.0023 | 0.00133 | 0.000429 | 0.000759 |
-     | gramschmidt | 2.36 | 0.352 | 0.386 | 2.36 | 0.0883 | 0.112 |
-     | heat-3d | 1.22 | 1.92 | 1.61 | 1.21 | 0.6 | 0.534 |
-     | jacobi-1d | 0.000435 | 0.00361 | 0.00338 | 0.000825 | 0.000574 | 0.000407 |
-     | jacobi-2d | 0.619 | 0.916 | 2.79 | 0.619 | 0.173 | 0.3 |
-     | lu | 1.79 | 0.435 | 0.619 | 1.78 | 0.102 | 0.147 |
-     | ludcmp | 1.73 | 1.73 | 1.73 | 1.73 | 1.73 | 1.73 |
-     | mvt | 0.0053 | 0.0105 | 0.0107 | 0.0057 | 0.00131 | 0.00135 |
-     | nussinov | 2.19 | 2.24 | 2.07 | 2.18 | 0.524 | 0.551 |
-     | seidel-2d | 13.5 | 10.5 | 10.4 | 13.5 | 1.73 | 1.72 |
-     | symm | 0.751 | 0.787 | 0.797 | 0.788 | 0.786 | 0.802 |
-     | syr2k | 0.472 | 0.438 | 0.384 | 0.471 | 0.0907 | 0.0867 |
-     | syrk | 0.243 | 0.139 | 0.177 | 0.246 | 0.0343 | 0.0431 |
-     | trisolv | 0.00145 | 0.00154 | 0.00125 | 0.00174 | 0.000493 | 0.000628 |
-     | trmm | 0.596 | 0.102 | 0.0815 | 0.598 | 0.0211 | 0.0174 |
+     | gemm | 0.163 | 0.201 | 0.618 | 0.167 | 0.044 | 0.123 |
+     | syrk | 0.192 | 0.287 | 0.365 | 0.188 | 0.063 | 0.074 |
+     | syr2k | 0.485 | 0.413 | 0.501 | 0.482 | 0.097 | 0.118 |
+     | trmm | 0.502 | 0.091 | 0.072 | 0.539 | 0.020 | 0.016 |
+     | mvt | 0.0047 | 0.0117 | 0.0114 | 0.0049 | 0.0016 | 0.0017 |
+     | gemver | 0.0066 | 0.0073 | 0.0052 | 0.0078 | 0.0023 | 0.0021 |
+     | doitgen | 0.165 | 0.097 | 0.086 | 0.165 | 0.103 | 0.088 |
 
-     - The table is the second measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules.
-     - 12 threads: Tadashi is at most 1.25x slower than Pluto on 28 of 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-2d. Largest remaining gaps: jacobi-1d (1.4x, sub-millisecond runtime), trmm (1.22x), correlation (1.19x).
+     Single-threaded unroll-and-jam / `#pragma GCC ivdep` comparison excerpt (`deps/build/pluto-out/times_{st,mt}.txt`):
+
+     | Kernel | orig | Pluto default | nounroll | GCC ivdep |
+     |---|---|---|---|---|
+     | gemm | 0.185 | 0.654 | 0.220 | 0.350 |
+     | 2mm | 0.625 | 0.918 | 0.318 | 0.439 |
+     | 3mm | 0.892 | 1.409 | 0.502 | 0.684 |
+     | lu | 1.781 | 0.623 | 0.415 | 0.419 |
+     | floyd-warshall | 12.45 | 16.96 | 10.99 | 10.43 |
+     | trmm | 0.506 | 0.083 | 0.113 | 0.162 |
+     | covariance | 0.920 | 0.132 | 0.190 | 0.285 |
+     | correlation | 0.560 | 0.135 | 0.210 | 0.285 |
+     | gramschmidt | 1.333 | 0.324 | 0.445 | 0.589 |
+     | doitgen | 0.189 | 0.097 | 0.132 | 0.159 |
+
+   - `[x]` **Recipes for all 29 kernels** (Groups A2, B, C, D, E added to A1). On the user's request they are saved as an example: `examples/pluto_recipes.py` (`RECIPES`, helpers `tile_parallel`, `tile_wavefront`, `swaps`, `fused_products`; `python examples/pluto_recipes.py gemm` prints the optimised kernel); `verify.py` imports them. No Group A1 index changed.
+     - Pluto's schedules were read from the `.cloog` files of the default `polycc` 0.13.0 run (untracked `*.pluto.cloog` next to the kernels) and compared by hand with the schedule tree after each recipe (criterion 1).
+     - `verify.py --dataset SMALL`: **29/29 legal, same output, no new warnings.**
+
+     | Group | Kernels | Transformations used |
+     |---|---|---|
+     | A2 | 2mm, 3mm, atax, bicg, gesummv, covariance, correlation, gramschmidt | `FULL_SPLIT`/`SPLIT`, **`SWAP`**, `FUSE`/`FULL_FUSE`, `INTERCHANGE`, `TILE_nD`, `SET_PARALLEL` |
+     | B | floyd-warshall, seidel-2d, nussinov | (`FULL_SHIFT_VAR`,) `TILE_nD`, **`SKEW(1)`**, `SET_PARALLEL` on the second tile loop |
+     | C | jacobi-1d, jacobi-2d, heat-3d, fdtd-2d | `SCALE`, `FULL/PARTIAL_SHIFT_VAR/VAL`, `FULL_FUSE`, `TILE_nD`, **`SKEW(1)`**; heat-3d: 4D tiling as `TILE_1D` + `TILE_3D` + 3 `INTERCHANGE`s; fdtd-2d also needs the **relaxed `FULL_FUSE`** |
+     | D (+B) | lu, cholesky, trisolv | **relaxed `FULL_FUSE`** + `PARTIAL_SHIFT_VAR` (embedding at `k = j` etc.), `TILE_nD`, **`SKEW(1)`** |
+     | E | deriche; durbin, ludcmp, symm | deriche: 2 tiled parallel nests; the others: empty recipe |
+
+     - **Deviations from Pluto's schedules:**
+       - Diamond kernels (jacobi-1d/2d, heat-3d, fdtd-2d): the tile loops are Pluto's, the point loops are the tiling hyperplanes (e.g. `(2t - i, 2t + i)`) instead of Pluto's `(t, 2t + i)`. `TILE_nD` always uses the same hyperplanes for tile and point loops.
+       - nussinov: Pluto's second tiling hyperplane is the constant `0`, so its "wavefront" `T1 + T2` is just `T1` and the `j` tile loop is marked parallel directly. Tadashi rejects that (`SET_PARALLEL` returns `False`: the dependence `table[i][j-1] -> table[i][j]` crosses `j` tiles); the recipe uses the real wavefront `TILE_2D` + `SKEW(1)`. Whether Pluto's code actually races was not tested.
+       - durbin, ludcmp, symm: Pluto neither tiles nor parallelises them, but it does change the schedule (durbin: three inner loops fused with shifts; symm: scalar embedding; ludcmp: last loop reversed). The recipes are empty, these schedules are **not** reproduced.
+       - Unroll-and-jam is not part of `RECIPES`; it is in `TUNING` (see below).
+     - Observation: the statement index of `PARTIAL_SHIFT_*` follows isl's internal order of the statements, not the textual one (found by trial for fdtd-2d, cholesky, heat-3d).
+     - Correction to Step 4: pet **does** produce `SET` nodes (nussinov). `FULL_SPLIT` is still not valid there (the parent of that `SET` is a `FILTER`), so `FULL_SPLIT` on a `SET` inside a `SEQUENCE` remains untested.
+   - `[x]` **Codegen bugs found through the recipes** (`tadashi/src/codegen.c`, `after_mark`):
+     - A `pragma_*` mark was honoured only if the AST node below it was a `for`. If isl wrapped the loop in an `if`/block or generated it twice, the pragma was silently dropped: 3mm (1 of 4), cholesky, fdtd-2d and trisolv (1 of 2) lost their parallel loop.
+     - If the marked band has a single iteration, isl generates no loop for it and the pragma landed on the loop below, which may carry a dependence: a data race with `legal == True` (`for (i = 0; i < 1; i++) for (j ...) a[j] = a[j-1] + i`).
+     - Fix: `after_mark` annotates exactly the `for` nodes whose iterator is the one at the schedule depth of the mark (`isl_ast_node_map_descendant_bottom_up`).
+     - A loop body which is an `if ... else` is printed in braces (`-Wdangling-else` in the code of cholesky and trisolv); `sprintf` -> `snprintf` in `print_for`.
+     - No existing `tests/test_*.c` expectation changed.
+   - `[x]` **Regression tests:** `tests/test_pluto_recipes.py` (all 29 recipes legal; atax, trisolv, jacobi-1d: same output with OpenMP, at least one pragma per mark), `TestInvariants.test_single_iteration_loop_gets_no_pragma`, `test_pragma_survives_split_loops` (both fail before the fix; input `tests/pragma_placement.c`).
+   - Suite (local machine): 96 tests, 5 skipped, **0 failures** after rebuilding `third_party/opt` from current pet (`e841cf3`, isl `6c2b19a0`), as CI does on every run. The 3 failures reported in Steps 3-4 (`test_partial_shift_val`, `test_partial_shift_var`, `test_scale`) came from the stale local isl (`0.27-47-geb995754`, April 2026), which splits the loops at a different point. With the new isl all 29 recipes are still legal with the same output, no new warnings and no lost pragma (`--dataset SMALL`).
+   - `[x]` **All 29 kernels measured** against the original and default `polycc` 0.13.0 (its unroll-and-jam included): `verify.py --pluto-dir ... --dataset LARGE --threads 1 12 --repeat 3`, seconds, min of 3, gcc `-O3 -fopenmp`, 12-thread machine. All 29: legal, same output, no new warnings.
+
+     | Kernel | orig 1T | Tadashi 1T | Pluto 1T | orig 12T | Tadashi 12T | Pluto 12T |
+     |---|---|---|---|---|---|---|
+     | 2mm | 0.557 | 0.292 | 0.673 | 0.558 | 0.0632 | 0.136 |
+     | 3mm | 0.934 | 0.478 | 1.19 | 0.917 | 0.0986 | 0.226 |
+     | atax | 0.00369 | 0.00543 | 0.00507 | 0.0045 | 0.00137 | 0.00153 |
+     | bicg | 0.00283 | 0.00419 | 0.00491 | 0.00278 | 0.00151 | 0.00167 |
+     | cholesky | 0.858 | 0.267 | 0.327 | 0.859 | 0.0819 | 0.0827 |
+     | correlation | 0.996 | 0.148 | 0.141 | 0.996 | 0.0418 | 0.0404 |
+     | covariance | 1.7 | 0.148 | 0.139 | 1.7 | 0.0412 | 0.0402 |
+     | deriche | 0.131 | 0.138 | 0.15 | 0.13 | 0.121 | 0.121 |
+     | doitgen | 0.165 | 0.101 | 0.0998 | 0.166 | 0.0948 | 0.0967 |
+     | durbin | 0.00188 | 0.00189 | 0.0019 | 0.00237 | 0.00235 | 0.00236 |
+     | fdtd-2d | 0.644 | 1.61 | 2.23 | 0.636 | 0.301 | 0.282 |
+     | floyd-warshall | 12.1 | 9.56 | 19 | 12.1 | 1.58 | 2.92 |
+     | gemm | 0.164 | 0.242 | 0.482 | 0.169 | 0.0479 | 0.0979 |
+     | gemver | 0.0078 | 0.00828 | 0.00708 | 0.00808 | 0.00224 | 0.00204 |
+     | gesummv | 0.00128 | 0.00175 | 0.00244 | 0.00125 | 0.000405 | 0.000412 |
+     | gramschmidt | 2.36 | 0.353 | 0.385 | 2.36 | 0.0896 | 0.111 |
+     | heat-3d | 1.21 | 1.92 | 1.61 | 1.21 | 0.601 | 0.533 |
+     | jacobi-1d | 0.000439 | 0.00362 | 0.00339 | 0.000825 | 0.00057 | 0.000405 |
+     | jacobi-2d | 0.623 | 0.924 | 2.78 | 0.619 | 0.173 | 0.3 |
+     | lu | 1.79 | 0.434 | 0.62 | 1.78 | 0.102 | 0.146 |
+     | ludcmp | 1.73 | 1.72 | 1.73 | 1.72 | 1.74 | 1.73 |
+     | mvt | 0.00536 | 0.00996 | 0.0103 | 0.00571 | 0.00174 | 0.00176 |
+     | nussinov | 2.18 | 2.24 | 2.06 | 2.18 | 0.524 | 0.578 |
+     | seidel-2d | 13.5 | 10.4 | 10.4 | 13.5 | 1.74 | 1.73 |
+     | symm | 0.772 | 0.76 | 0.795 | 0.769 | 0.781 | 0.778 |
+     | syr2k | 0.472 | 0.37 | 0.384 | 0.471 | 0.0832 | 0.0869 |
+     | syrk | 0.243 | 0.139 | 0.177 | 0.245 | 0.0346 | 0.0443 |
+     | trisolv | 0.0016 | 0.00156 | 0.00157 | 0.00154 | 0.000687 | 0.000577 |
+     | trmm | 0.594 | 0.0884 | 0.0813 | 0.595 | 0.0183 | 0.0176 |
+
+     - The table is the third measurement (after the isl rebuild), with the `TUNING` of `examples/pluto_recipes.py` applied on top of Pluto's schedules.
+     - 12 threads: Tadashi is at most 1.2x slower than Pluto on 28 of 29 kernels and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-2d. Largest remaining gaps: jacobi-1d (1.4x, sub-millisecond runtime), trisolv (1.19x, sub-millisecond), heat-3d (1.12x), gemver (1.10x).
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
-   - `[x]` **Tuning to match Pluto's unroll-and-jam** (`TUNING`, `tuned()` in `examples/pluto_recipes.py`; no change to Tadashi itself). Pluto/Tadashi runtime ratio at 1T / 12T, before -> after:
-     - syrk: `[15, INTERCHANGE]` (point loops `(i, k, j)`, gcc vectorises the innermost `j`): 0.44 / 0.48 -> 1.27 / 1.26 (Tadashi now faster).
-     - cholesky: `[6, INTERCHANGE]` (same idea): 0.71 / 0.66 -> 1.23 / 1.00.
-     - covariance, correlation: unroll-and-jam by 4 of the `k` point loop (`TILE_1D 4`, `INTERCHANGE`, `SET_LOOP_OPT UNROLL`): 0.80 / 0.80 -> 0.93 / 0.92 and 0.77 / 0.79 -> 0.83 / 0.84.
-     - Observation: isl's `UNROLL` guards every unrolled iteration of a partial tile with an `if` inside the innermost loop. With factor 8 this is slower than no unrolling (covariance 0.42, trmm 0.11, syrk 0.54); `SEPARATE` on the tile loop does not split full from partial tiles. A guard-free unroll-and-jam needs isl's `isolate` build option, i.e. a new transformation (not implemented, needs approval).
-     - Tried without gain: tile sizes other than 32 (trmm, cholesky, covariance, jacobi-1d), point loop orders of trmm and covariance, the syrk interchange on syr2k (1T 1.15, 12T 0.84).
-     - `tests/test_pluto_recipes.py`: tuned recipes legal; cholesky and covariance (tuned) keep output and pragmas with the SMALL dataset (with MINI the tile loops have one iteration and correctly get no pragma).
-     - Conclusion: Pluto's speed is matched within 1.25x (except the sub-millisecond jacobi-1d) without unroll-and-jam in Tadashi's code generator; loop interchange is the better substitute where it is legal.
-   - `[ ]` Decide with the user whether a guard-free unroll-and-jam (isl `isolate`, new transformation) is worth adding for trmm, correlation, covariance (remaining gap 1.1-1.2x).
+   - `[x]` **Unroll-and-jam: `TrEnum.UNROLL_AND_JAM(factor)`** (approved by the user, name kept), on a band above a band.
+     - `tadashi_unroll_and_jam` (`transformations.c`): `TILE_1D(factor)`, point loop interchanged below the next loop, `unroll` loop type, and an isl `isolate` option on the tile loop so that full tiles are generated first, without guards, and the remaining tiles after them.
+     - Why not a recipe (`TILE_1D`, `INTERCHANGE`, `SET_LOOP_OPT UNROLL`): isl guards every unrolled iteration of a partial tile with an `if` in the innermost loop; with factor 8 that is slower than no unrolling (covariance 0.42, trmm 0.11 of Pluto's speed). `SEPARATE` does not split full from partial tiles.
+     - Observations: the `isolate` option must carry the tuple id of the band, otherwise isl ignores it silently. isl replaces a non-convex isolated set by its hull, so the full tiles are computed as an intersection of projections (a set difference left guards in trmm). The set over-approximates (tiles full for *some* iteration of the jammed loop); isl keeps the code correct either way.
+     - In `Polly.tr_block()` (relies on Pet's code generator). Listed in `README.md`.
+     - Tests: `TestInvariants.test_unroll_and_jam_isolates_full_tiles` (`tests/unroll_and_jam.c`: validity, 4 unguarded statements in the full tiles, same output); the fuzz test covers it through `available_args`. Suite: 98 tests, 5 skipped, 0 failures.
+   - `[x]` **Tuning to match Pluto** (`TUNING`, `tuned()` in `examples/pluto_recipes.py`). Pluto/Tadashi runtime ratio at 1T / 12T, Pluto's schedule only -> tuned:
+     - syrk: `[15, INTERCHANGE]` (point loops `(i, k, j)`, gcc vectorises the innermost `j`): 0.44 / 0.48 -> 1.27 / 1.28. With `[15, UNROLL_AND_JAM, 8]` instead it is exactly Pluto's speed (1.00 / 0.99).
+     - cholesky: `[6, INTERCHANGE]`: 0.71 / 0.66 -> 1.22 / 1.01.
+     - syr2k: `[15, UNROLL_AND_JAM, 4]`: 0.88 / 0.95 -> 1.04 / 1.04.
+     - trmm: `[8, UNROLL_AND_JAM, 8]`: 0.80 / 0.82 -> 0.92 / 0.96.
+     - covariance: `[39, UNROLL_AND_JAM, 8]`: 0.80 / 0.80 -> 0.94 / 0.98.
+     - correlation: `[69, UNROLL_AND_JAM, 8]`: 0.77 / 0.79 -> 0.95 / 0.97.
+     - Tried without gain: tile sizes other than 32 (trmm, cholesky, covariance, jacobi-1d), other point loop orders of trmm and covariance.
+     - `tests/test_pluto_recipes.py`: tuned recipes legal; cholesky and trmm (tuned) keep output and pragmas with the SMALL dataset (with MINI the tile loops have one iteration and correctly get no pragma).
+     - Conclusion: with `UNROLL_AND_JAM` Pluto's speed is matched within 1.2x on every kernel which runs longer than a millisecond; where an interchange is legal it beats unroll-and-jam.
 
 6. `[ ]` **Final verification and summary.**
    - `[ ]` Run the full test suite (`python -m unittest -v --locals`) and confirm zero regressions.

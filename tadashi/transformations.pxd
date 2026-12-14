@@ -20,5 +20,6 @@ cdef extern from "transformations.h":
     cdef isl_schedule_node *tadashi_full_shift_param(isl_schedule_node * node, long param_idx, long coeff)
     cdef isl_schedule_node *tadashi_partial_shift_param(isl_schedule_node * node, int pa_idx, long param_idx, long coeff)
     cdef isl_schedule_node *tadashi_skew(isl_schedule_node * node, long coeff)
+    cdef isl_schedule_node *tadashi_unroll_and_jam(isl_schedule_node * node, int factor)
     cdef isl_schedule_node *tadashi_set_parallel(isl_schedule_node * node, int num_threads)
     cdef isl_schedule_node *tadashi_set_loop_opt(isl_schedule_node * node, int pos, int opt)

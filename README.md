@@ -119,6 +119,7 @@ for node in schedule_tree:
 - `TrEnum.SWAP` - Swap two children of a sequence
 - `TrEnum.SCALE` - Loop scaling
 - `TrEnum.SKEW` - Skew a loop by the loop below it
+- `TrEnum.UNROLL_AND_JAM` - Unroll iterations of a loop into the loop below it
 - `TrEnum.SET_PARALLEL` - Set parallel execution
 - `TrEnum.SET_LOOP_OPT` - Set loop optimization options
 
