@@ -65,7 +65,7 @@ split_and_sel_labels(__isl_take isl_schedule_node *node, const char **label,
     if (i < dim - 1)
       node = isl_schedule_node_band_split(node, 1);
     mupa = isl_schedule_node_band_get_partial_schedule(node);
-    sprintf(buffer, "%s_tile%dd_%s", label[i], dim, str);
+    snprintf(buffer, sizeof(buffer), "%s_tile%dd_%s", label[i], dim, str);
     mupa = isl_multi_union_pw_aff_set_tuple_name(mupa, isl_dim_out, buffer);
     node = isl_schedule_node_delete(node);
     node = isl_schedule_node_insert_partial_schedule(node, mupa);
@@ -687,7 +687,7 @@ __isl_give isl_schedule_node *
 tadashi_set_parallel(__isl_take isl_schedule_node *node, int num_threads) {
   isl_ctx *ctx = isl_schedule_node_get_ctx(node);
   char pragma[LINE_MAX];
-  sprintf(pragma, "pragma_parallel_%d", num_threads);
+  snprintf(pragma, sizeof(pragma), "pragma_parallel_%d", num_threads);
   return isl_schedule_node_insert_mark(node, isl_id_read_from_str(ctx, pragma));
 }
 // sink & order?

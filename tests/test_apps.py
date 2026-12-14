@@ -147,6 +147,7 @@ class TestPolybench(TestApp):
 
     def test_dump_arrays(self):
         app = apps.Polybench("deriche", compiler_options=["-DMINI_DATASET"])
+        self.addCleanup(app.output_binary.unlink, missing_ok=True)
         # node = app.scops[0].schedule_tree[1]
         # av = node.available_transformations
         # print(av)

@@ -229,8 +229,52 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      - `tests/test_pluto_recipes.py`: tuned recipes legal; cholesky and trmm (tuned) keep output and pragmas with the SMALL dataset (with MINI the tile loops have one iteration and correctly get no pragma).
      - Conclusion: with `UNROLL_AND_JAM` Pluto's speed is matched within 1.2x on every kernel which runs longer than a millisecond; where an interchange is legal it beats unroll-and-jam.
 
-6. `[ ]` **Final verification and summary.**
-   - `[ ]` Run the full test suite (`python -m unittest -v --locals`) and confirm zero regressions.
-   - `[ ]` Verify `git status` is clean inside `examples/polybench` (no leftover compiled binaries).
-   - `[ ]` Audit `git diff cgo..HEAD` against all `# Specification` guardrails (function length `< 25` lines, `.clang-format`, `Polly.tr_block()`, search-space soundness via `available_transformations` and `get_args`).
-   - `[ ]` Record final per-benchmark coverage, correctness, and performance summary against default Pluto in `PLAN.md`.
+6. `[x]` **Final verification and summary.**
+   - `[x]` Full test suite on a clean rebuild (`python3 -P -m unittest discover tests -v --locals`): **98 tests, 5 skipped, 0 failures.**
+   - `[x]` `examples/polybench` submodule: no binary is left by the test suite or by `verify.py`. `tests.test_apps.test_dump_arrays` (older than this branch) left `medley/deriche/deriche` on every run; it now removes it. Still untracked there, and **not** removed: the user's Pluto references (`*.pluto.c`, `*.pluto.cloog`, `*.x`) and 23 `deriche-TMPFILE-2026-11-20*.dump` binaries from 20 November (before this work).
+   - `[x]` Audit of `git diff origin/cgo..HEAD` (24 files, +1680 / -168 before this step):
+     - Function length: no function added or changed on this branch has 25 lines or more. The 20 longer functions (`print_for`, `codegen`, `tile_Nd`, `_tadashi_shift`, 13 in `ccscop.cc`, `_get_loop_signature`, `generate_code`, a test helper) are all in `origin/cgo` with the same length; four that were long there are now short (`tadashi_full_fuse`, `tadashi_fuse`, `_check_legality_parallel`, `check_legality`).
+     - `.clang-format`: `clang-format` is not installed here; checked by hand only that no added C line exceeds 80 columns. **Not verified with the tool.**
+     - `snprintf`: the two remaining `sprintf` calls of `transformations.c` (labels in `split_and_sel_labels`, pragma name in `tadashi_set_parallel`, both older than this branch) are now `snprintf`; nested tilings such as `UNROLL_AND_JAM` after `TILE_3D` make the label longer on every level.
+     - `TrEnum`: added `SWAP`, `SKEW` (approved in Step 2) and `UNROLL_AND_JAM` (approved during Step 5). None of the forbidden entries exists. `Polly.tr_block()` = `SET_PARALLEL`, `SET_LOOP_OPT`, `UNROLL_AND_JAM`; `SWAP` and `SKEW` only change the schedule and are tested through Polly.
+     - Search space: on `tests/fuzz.c` `SWAP` is valid on 3 nodes, `SKEW` on 2, `UNROLL_AND_JAM` on 2; `TestInvariants.test_valid_transformations` applies every `get_args` candidate accepted by `valid_args` and compares the output. As for the existing shifts, `get_args` is a plain range, so it lists `SKEW 0`, which `valid_args` rejects.
+     - No change under `paper/`; no `*.pluto.c`, binary or build output is tracked; no existing `tests/test_*.c` expectation changed (`test_skew.c`, `test_swap.c` are new); no CLooG-cosmetic code in `codegen.c`.
+     - Deviation from the specification, to be decided by the user: the dataset-specific tile sizes (`TILE_SIZES`) live in `examples/pluto_recipes.py`, not in Tadashi; they are tuned to LARGE and 12 threads.
+   - `[x]` **Final summary against default `polycc` 0.13.0** (LARGE, gcc `-O3 -fopenmp`, min of 5 runs, 30 for kernels under 20 ms; ratio > 1: Tadashi faster):
+
+     | Kernel | Pluto's schedule | Steps | Tuning on top | Legal, same output, no new warnings | Pluto/Tadashi 1T | Pluto/Tadashi 12T |
+     |---|---|---|---|---|---|---|
+     | 2mm | yes | 17 | - | yes | 2.32 | 2.16 |
+     | 3mm | yes | 25 | - | yes | 2.53 | 2.29 |
+     | atax | yes | 13 | - | yes | 0.94 | 1.00 |
+     | bicg | yes | 15 | - | yes | 1.04 | 1.10 |
+     | cholesky | yes | 11 | INTERCHANGE | yes | 1.23 | 1.01 |
+     | correlation | yes | 47 | tile sizes, UNROLL_AND_JAM | yes | 1.03 | 1.04 |
+     | covariance | yes | 26 | tile sizes, UNROLL_AND_JAM | yes | 1.03 | 1.04 |
+     | deriche | yes | 4 | - | yes | 1.11 | 1.00 |
+     | doitgen | yes | 8 | - | yes | 0.99 | 1.03 |
+     | durbin | not reproduced (empty recipe) | 0 | - | yes | 1.00 | 1.00 |
+     | fdtd-2d | yes | 27 | - | yes | 1.99 | 1.22 |
+     | floyd-warshall | yes | 3 | - | yes | 2.03 | 1.90 |
+     | gemm | yes | 7 | - | yes | 2.00 | 2.05 |
+     | gemver | yes | 12 | SET_LOOP_OPT, UNROLL_AND_JAM | yes | 0.97 | 0.98 |
+     | gesummv | yes | 17 | UNROLL_AND_JAM | yes | 0.99 | 1.05 |
+     | gramschmidt | yes | 18 | - | yes | 1.09 | 1.29 |
+     | heat-3d | yes | 23 | tile sizes | yes | 1.24 | 1.26 |
+     | jacobi-1d | yes | 11 | - | yes | 3.74 | 2.04 |
+     | jacobi-2d | yes | 15 | - | yes | 3.68 | 1.95 |
+     | lu | yes | 8 | - | yes | 1.42 | 1.43 |
+     | ludcmp | not reproduced (empty recipe) | 0 | - | yes | 1.00 | 1.00 |
+     | mvt | yes | 4 | - | yes | 0.98 | 1.01 |
+     | nussinov | yes | 3 | - | yes | 0.92 | 1.00 |
+     | seidel-2d | yes | 6 | - | yes | 0.99 | 1.00 |
+     | symm | not reproduced (empty recipe) | 0 | - | yes | 1.07 | 1.08 |
+     | syr2k | yes | 7 | UNROLL_AND_JAM | yes | 1.03 | 1.04 |
+     | syrk | yes | 7 | INTERCHANGE | yes | 1.27 | 1.26 |
+     | trisolv | yes | 10 | SET_LOOP_OPT, UNROLL_AND_JAM | yes | 1.32 | 0.99 |
+     | trmm | yes | 10 | tile sizes, UNROLL_AND_JAM | yes | 1.05 | 1.13 |
+
+     - Coverage: Pluto's schedule is recreated for 26 of 29 kernels; for durbin, ludcmp and symm Pluto neither tiles nor parallelises, its schedule change is not reproduced and the runtimes are equal. Unroll-and-jam is available as `UNROLL_AND_JAM`.
+     - Correctness: 29 of 29 legal, same output as the original, no new warnings. Pluto's own nussinov code gives a different output with 12 threads (data race); Tadashi rejects that schedule and uses a wavefront.
+     - Performance, 12 threads: nowhere more than 2% slower than Pluto; 1.7x or more faster on 6 kernels. 1 thread: more than 5% slower only on nussinov (0.92) and atax (0.94, within the noise of a 4 ms kernel).
+     - Not done: the in-tree `tadashi/*.so` (root-owned, stale) were never rebuilt, everything ran from a scratch build; `FULL_SPLIT` on a `SET` inside a `SEQUENCE` is untested; nothing was run on Fugaku.
