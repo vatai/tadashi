@@ -35,6 +35,7 @@ SYRK_LIKE = [
 
 TILE = {1: T.TILE_1D, 2: T.TILE_2D, 3: T.TILE_3D}
 ATOMIC = AstLoopType.ATOMIC.value
+SEPARATE = AstLoopType.SEPARATE.value
 
 
 def tile_parallel(node_idx: int, num_dims: int, *point_loops_to_sink: int) -> list:
@@ -264,6 +265,8 @@ TUNING = {
     "correlation": [[69, T.UNROLL_AND_JAM, 8]],
     # Also keep the tile on the diagonal inside the parallel loop (atomic).
     "trisolv": [[11, T.UNROLL_AND_JAM, 8], [10, T.SET_LOOP_OPT, 0, ATOMIC]],
+    # A separate loop for the part where only one of the fused statements runs.
+    "gemver": [[22, T.UNROLL_AND_JAM, 8], [7, T.SET_LOOP_OPT, 0, SEPARATE]],
 }
 
 
