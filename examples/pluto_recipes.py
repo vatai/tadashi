@@ -270,6 +270,8 @@ TUNING = {
     # Distribute the fused innermost loop: the compiler vectorises both halves.
     "gemver": [[22, T.UNROLL_AND_JAM, 8], [8, T.FULL_SPLIT]],
     "gesummv": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
+    # Eight rows of `A` at once in both products (rows untiled in the first).
+    "atax": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
     # Separate loops instead of guards for the cells next to the diagonal.
     "nussinov": [[5, T.SET_LOOP_OPT, 0, SEPARATE]],
 }
@@ -282,6 +284,8 @@ TILE_SIZES = {
     "correlation": {46: (32, 128, 32)},
     "trmm": {3: (40, 32, 32)},
     "heat-3d": {4: (128,)},
+    # `A x`: whole rows (4096 > N), no interleaved row pieces; `A' tmp`: longer `j`.
+    "atax": {6: (32, 4096), 13: (256, 32)},
 }
 
 
