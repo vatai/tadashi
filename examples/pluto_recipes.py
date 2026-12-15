@@ -283,6 +283,8 @@ TUNING = {
     # Distribute the fused, guarded innermost loop: one vectorised loop per
     # statement.
     "fdtd-2d": [[8, T.FULL_SPLIT]],
+    # Eight rows of `B` at once: `C` is loaded once for eight products.
+    "gemm": [[15, T.UNROLL_AND_JAM, 8]],
 }
 
 
@@ -307,6 +309,8 @@ TILE_SIZES = {
     # Longer innermost `j` loops (diamonds of 112 in `(t, j)`); 10 wavefronts
     # (parallel regions) instead of 33.
     "fdtd-2d": {1: (112, 112, 32)},
+    # Whole rows of `C` and `B` (4096 > NJ) in the vectorised `j` loop.
+    "gemm": {7: (32, 4096, 32)},
 }
 
 
