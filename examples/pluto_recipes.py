@@ -267,6 +267,7 @@ TUNING = {
     "trisolv": [[11, T.UNROLL_AND_JAM, 8], [10, T.SET_LOOP_OPT, 0, ATOMIC]],
     # Distribute the fused innermost loop: the compiler vectorises both halves.
     "gemver": [[22, T.UNROLL_AND_JAM, 8], [8, T.FULL_SPLIT]],
+    # Eight rows of `A` / `B` at once (whole rows, see `TILE_SIZES`).
     "gesummv": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
     # Eight rows of `A` at once in both products (rows untiled in the first).
     "atax": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
@@ -292,6 +293,8 @@ TILE_SIZES = {
     "atax": {6: (32, 4096), 13: (256, 32)},
     # Whole rows and columns (4096 > N) in `i` tiles of 128 (the vectorised loop).
     "mvt": {1: (128, 4096)},
+    # `B x` and `A x`: whole rows (4096 > N), no interleaved row pieces.
+    "gesummv": {13: (32, 4096), 6: (32, 4096)},
 }
 
 
