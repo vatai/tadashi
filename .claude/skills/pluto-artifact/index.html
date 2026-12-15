@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pluto vs Tadashi on PolyBench</title>
+<meta name="claude:search" content="Run time comparison of 29 PolyBench kernels optimised by the Pluto polyhedral compiler and by Tadashi transformation lists that recreate Pluto's schedules. A ratio chart and a timing table cover 1 and 12 threads; picking a kernel shows its Tadashi transformation list and the original, Tadashi-generated and Pluto-generated loop nests side by side.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one column; summary chart, then timing table, then a kernel inspector with three code panes. */
+:root {
+  --page: #f6f7f9; --surface: #ffffff; --ink: #17191c; --ink-2: #5d646e;
+  --line: #e3e6ea; --axis: #bcc2ca; --tadashi: #257de0; --pluto: #f47230;
+  --select: #e9f1fc; --code-bg: #fafbfc;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0d0f12; --surface: #181b1f; --ink: #eceef1; --ink-2: #9aa2ad;
+    --line: #2a2f36; --axis: #48505a; --tadashi: #338ced; --pluto: #e76624;
+    --select: #1b2a3d; --code-bg: #13161a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0d0f12; --surface: #181b1f; --ink: #eceef1; --ink-2: #9aa2ad;
+  --line: #2a2f36; --axis: #48505a; --tadashi: #338ced; --pluto: #e76624;
+  --select: #1b2a3d; --code-bg: #13161a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); }
+main { max-width: 1500px; margin: 0 auto; padding: 28px 20px 60px; display: flex; flex-direction: column; gap: 28px; }
+h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-size: 17px; font-weight: 600; margin: 0; }
+p { margin: 0; max-width: 72ch; color: var(--ink-2); }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
+.seg button { font: 500 13px var(--sans); padding: 5px 12px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--axis); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+button:focus-visible, tr:focus-visible, select:focus-visible, .row:focus-visible { outline: 2px solid var(--tadashi); outline-offset: 1px; }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+/* ratio chart */
+.chart { display: grid; grid-template-columns: max-content 1fr; column-gap: 12px; font-size: 13px; }
+.row { display: contents; cursor: pointer; }
+.row > span { padding: 2px 0; font-family: var(--mono); font-size: 12.5px; text-align: right; }
+.row.sel > span { font-weight: 500; color: var(--tadashi); }
+.track { position: relative; height: 20px; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 25% 100%; border-right: 1px solid var(--line); }
+.row:hover .track, .row.sel .track { background-color: var(--select); }
+.bar { position: absolute; top: 4px; height: 12px; }
+.bar.t { background: var(--tadashi); border-radius: 0 4px 4px 0; }
+.bar.p { background: var(--pluto); border-radius: 4px 0 0 4px; }
+.mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+.val { position: absolute; top: 1px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 6px; }
+.axis { position: relative; height: 34px; font-size: 12px; color: var(--ink-2); }
+.axis b { position: absolute; top: 2px; transform: translateX(-50%); font-weight: 400; font-variant-numeric: tabular-nums; }
+.axis b:first-child { transform: none; } .axis b:nth-child(5) { transform: translateX(-100%); }
+.axis em { position: absolute; top: 18px; font-style: normal; }
+/* table */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th { font-weight: 500; color: var(--ink-2); }
+th:first-child, td:first-child { text-align: left; font-family: var(--mono); }
+thead tr:first-child th { text-align: center; border-bottom: 0; padding-bottom: 0; }
+td.g { border-left: 1px solid var(--line); }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr.sel { background: var(--select); }
+td.best { font-weight: 600; color: var(--ink); } td { color: var(--ink-2); } td:first-child { color: var(--ink); }
+/* inspector */
+select { font: 500 14px var(--mono); padding: 5px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.facts strong { color: var(--ink); font-weight: 600; }
+.panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1000px) { .panes { grid-template-columns: minmax(0, 1fr); } }
+.pane { border: 1px solid var(--line); border-radius: 6px; min-width: 0; display: flex; flex-direction: column; }
+.pane header { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 12px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 13px; border-top: 3px solid var(--axis); border-radius: 6px 6px 0 0; }
+.pane.t header { border-top-color: var(--tadashi); } .pane.p header { border-top-color: var(--pluto); }
+.pane header small { font-weight: 400; color: var(--ink-2); }
+pre { margin: 0; padding: 12px; font: 12px/1.5 var(--mono); background: var(--code-bg); overflow: auto; tab-size: 2; }
+.pane pre { max-height: 640px; flex: 1; border-radius: 0 0 6px 6px; }
+.recipe { position: relative; }
+.recipe pre { border: 1px solid var(--line); border-radius: 6px; max-height: 320px; }
+.copy { position: absolute; top: 8px; right: 8px; font: 500 12px var(--sans); padding: 3px 10px; border: 1px solid var(--axis); border-radius: 5px; background: var(--surface); color: var(--ink); cursor: pointer; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px; padding: 7px 10px; border-radius: 6px; line-height: 1.5; font-variant-numeric: tabular-nums; display: none; z-index: 5; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<div>
+  <h1>Pluto vs Tadashi on PolyBench</h1>
+  <p>29 PolyBench/C 4.2.1 kernels. Pluto is <code>polycc</code> 0.13.0 with default flags. Tadashi applies a hand-written transformation list that recreates Pluto's schedule (tiles of 32). Some kernels get extra tuning transformations on top of Pluto's schedule (a loop interchange, Tadashi's own unroll-and-jam, or a loop option); they are marked in the kernel's transformation list. Kernels that run for less than 20 ms are measured with 30 runs. Pluto's nussinov code gives a different result than the original when run with 12 threads (a data race); its time is shown anyway. LARGE dataset, minimum of at least 3 runs per configuration, kernel time in seconds.</p>
+</div>
+
+<section>
+  <div class="head">
+    <h2>Which one is faster, and by how much</h2>
+    <div class="seg" role="group" aria-label="Thread count">
+      <button type="button" id="th1" aria-pressed="false">1 thread</button>
+      <button type="button" id="th12" aria-pressed="true">12 threads</button>
+    </div>
+  </div>
+  <div class="legend"><span><i style="background:var(--pluto)"></i>Pluto faster</span><span><i style="background:var(--tadashi)"></i>Tadashi faster</span></div>
+  <div>
+    <div class="chart" id="chart"></div>
+    <div class="chart"><span id="axpad"></span><div class="axis"><b style="left:0">4×</b><b style="left:25%">2×</b><b style="left:50%">equal</b><b style="left:75%">2×</b><b style="left:100%">4×</b><em style="left:0">← Pluto faster</em><em style="right:0">Tadashi faster →</em></div></div>
+  </div>
+  <p>Bar length is the ratio of the two run times on a log scale. Select a kernel to see its transformation list and code below.</p>
+</section>
+
+<section>
+  <h2>Run times in seconds</h2>
+  <div class="scroll"><table>
+    <thead>
+      <tr><th></th><th colspan="3">1 thread</th><th colspan="3">12 threads</th></tr>
+      <tr><th>Kernel</th><th>Original</th><th>Tadashi</th><th>Pluto</th><th>Original</th><th>Tadashi</th><th>Pluto</th></tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table></div>
+  <p>The fastest of the three in each thread group is bold.</p>
+</section>
+
+<section id="inspect">
+  <div class="head">
+    <h2>Kernel <select id="pick" aria-label="Kernel"></select></h2>
+    <div class="facts" id="facts"></div>
+  </div>
+  <div>
+    <p style="margin-bottom:8px">Tadashi transformation list: <code>[node index, transformation, arguments…]</code>, applied in order with <code>scop.transform_list</code>.</p>
+    <div class="recipe"><pre id="recipe"></pre><button type="button" class="copy" id="copy">Copy</button></div>
+  </div>
+  <div class="panes">
+    <div class="pane"><header><span>Original</span><small id="n-orig"></small></header><pre id="c-orig"></pre></div>
+    <div class="pane t"><header><span>Tadashi generated</span><small id="n-tadashi"></small></header><pre id="c-tadashi"></pre></div>
+    <div class="pane p"><header><span>Pluto generated</span><small id="n-pluto"></small></header><pre id="c-pluto"></pre></div>
+  </div>
+</section>
+</main>
+<div id="tip"></div>
+<script>
+const $ = id => document.getElementById(id);
+let data = [], threads = 12, current = null;
+const fmt = s => s.toPrecision(3);
+const tIdx = () => threads === 1 ? 0 : 3;
+const ratio = k => k.t[tIdx() + 2] / k.t[tIdx() + 1];  // Pluto time / Tadashi time
+
+function drawChart() {
+  const rows = [...data].sort((a, b) => ratio(b) - ratio(a));
+  $('chart').innerHTML = rows.map(k => {
+    const r = ratio(k), w = Math.min(Math.abs(Math.log2(r)) / 2, 1) * 50, tad = r >= 1;
+    const x = (tad ? r : 1 / r).toFixed(2) + '×';
+    const bar = tad ? `<i class="bar t" style="left:50%;width:${w}%"></i><span class="val" style="left:${50 + w}%">${x}</span>`
+                    : `<i class="bar p" style="right:50%;width:${w}%"></i><span class="val" style="right:${50 + w}%">${x}</span>`;
+    return `<div class="row${k.name === current ? ' sel' : ''}" data-k="${k.name}" tabindex="0" role="button"><span>${k.name}</span><div class="track">${bar}<i class="mid"></i></div></div>`;
+  }).join('');
+  $('axpad').textContent = 'floyd-warshall'; $('axpad').style.cssText = 'visibility:hidden;font:12.5px var(--mono)';
+}
+function drawTable() {
+  $('tbody').innerHTML = data.map(k => {
+    const cell = (i, g) => { const grp = k.t.slice(g, g + 3), best = k.t[i] === Math.min(...grp);
+      return `<td class="${i === g ? 'g ' : ''}${best ? 'best' : ''}">${fmt(k.t[i])}</td>`; };
+    return `<tr data-k="${k.name}" tabindex="0" class="${k.name === current ? 'sel' : ''}"><td>${k.name}</td>${[0,1,2].map(i => cell(i, 0)).join('')}${[3,4,5].map(i => cell(i, 3)).join('')}</tr>`;
+  }).join('');
+}
+const lines = s => s.split('\n').length + ' lines';
+function show(name, scroll) {
+  const k = data.find(d => d.name === name) || data[0];
+  current = k.name; $('pick').value = k.name;
+  const items = k.recipe.map(s => '    ' + s + ',').concat(k.tuning.length ? ['    # tuning, on top of the schedule of Pluto'] : [], k.tuning.map(s => '    ' + s + ','));
+  $('recipe').textContent = items.length ? '[\n' + items.join('\n') + '\n]' : '[]  # Pluto finds no optimisation here; the original schedule is kept';
+  for (const v of ['orig', 'tadashi', 'pluto']) { $('c-' + v).textContent = k[v]; $('c-' + v).scrollTop = 0; $('n-' + v).textContent = lines(k[v]); }
+  const g = tIdx();
+  $('facts').innerHTML = `<span>${threads} thread${threads > 1 ? 's' : ''}</span><span>Original <strong>${fmt(k.t[g])} s</strong></span><span>Tadashi <strong>${fmt(k.t[g+1])} s</strong></span><span>Pluto <strong>${fmt(k.t[g+2])} s</strong></span><span>${k.recipe.length + k.tuning.length} transformations${k.tuning.length ? ', ' + k.tuning.length + ' of them tuning' : ''}</span>`;
+  drawChart(); drawTable();
+  if (location.hash.slice(1) !== k.name) history.replaceState(null, '', '#' + k.name);
+  if (scroll) $('inspect').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+function setThreads(n) { threads = n; $('th1').setAttribute('aria-pressed', n === 1); $('th12').setAttribute('aria-pressed', n === 12); show(current); }
+function pickFrom(e) { const el = e.target.closest('[data-k]'); if (el && (e.type === 'click' || e.key === 'Enter')) show(el.dataset.k, true); }
+function tip(e) {
+  const el = e.target.closest('.row'), t = $('tip');
+  if (!el) { t.style.display = 'none'; return; }
+  const k = data.find(d => d.name === el.dataset.k), g = tIdx();
+  t.innerHTML = `<b>${k.name}</b>, ${threads} thread${threads > 1 ? 's' : ''}<br>Original ${fmt(k.t[g])} s<br>Tadashi ${fmt(k.t[g+1])} s<br>Pluto ${fmt(k.t[g+2])} s`;
+  t.style.display = 'block';
+  t.style.left = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8) + 'px'; t.style.top = (e.clientY + 14) + 'px';
+}
+fetch('data.json').then(r => r.json()).then(d => {
+  data = d;
+  $('pick').innerHTML = d.map(k => `<option>${k.name}</option>`).join('');
+  show(location.hash.slice(1) || 'syrk');
+  $('pick').onchange = e => show(e.target.value);
+  $('th1').onclick = () => setThreads(1); $('th12').onclick = () => setThreads(12);
+  for (const id of ['chart', 'tbody']) { $(id).addEventListener('click', pickFrom); $(id).addEventListener('keydown', pickFrom); }
+  $('chart').addEventListener('mousemove', tip); $('chart').addEventListener('mouseleave', () => $('tip').style.display = 'none');
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  $('copy').onclick = () => navigator.clipboard.writeText($('recipe').textContent).then(() => { $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy', 1200); }).catch(() => {});
+}).catch(() => { $('chart').textContent = 'Could not load data.json.'; });
+</script>
+</body>
+</html>
