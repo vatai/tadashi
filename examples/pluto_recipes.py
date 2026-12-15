@@ -267,8 +267,8 @@ TUNING = {
     "correlation": [[69, T.UNROLL_AND_JAM, 8]],
     # Also keep the tile on the diagonal inside the parallel loop (atomic).
     "trisolv": [[11, T.UNROLL_AND_JAM, 8], [10, T.SET_LOOP_OPT, 0, ATOMIC]],
-    # A separate loop for the part where only one of the fused statements runs.
-    "gemver": [[22, T.UNROLL_AND_JAM, 8], [7, T.SET_LOOP_OPT, 0, SEPARATE]],
+    # Distribute the fused innermost loop: the compiler vectorises both halves.
+    "gemver": [[22, T.UNROLL_AND_JAM, 8], [8, T.FULL_SPLIT]],
     "gesummv": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
     # Separate loops instead of guards for the cells next to the diagonal.
     "nussinov": [[5, T.SET_LOOP_OPT, 0, SEPARATE]],
