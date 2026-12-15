@@ -269,6 +269,8 @@ TUNING = {
     + [[15, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
     # Eight rows of `A` at once in both products (rows untiled in the first).
     "atax": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
+    # As atax: 16 rows of `A` at once in `A' r`, eight (untiled) in `A p`.
+    "bicg": [[23, T.UNROLL_AND_JAM, 16], [11, T.UNROLL_AND_JAM, 8]],
     # Distribute the products inside the `i` tile loop: sums in registers; the
     # second as `(j, i)` (vectorised `i`); eight rows of `A` at once in both.
     "mvt": [[seq, T.FULL_SPLIT] for seq in [6, 5, 4]]
@@ -297,6 +299,8 @@ TILE_SIZES = {
     "heat-3d": {4: (128,)},
     # `A x`: whole rows (4096 > N), no interleaved row pieces; `A' tmp`: longer `j`.
     "atax": {6: (32, 4096), 13: (256, 32)},
+    # `A p`: whole rows (4096 > M); `A' r`: longer `j` (no reload of stored `s`).
+    "bicg": {6: (32, 4096), 13: (256, 32)},
     # Whole rows and columns (4096 > N) in `i` tiles of 128 (the vectorised loop).
     "mvt": {1: (128, 4096)},
     # Smaller tiles for the innermost `t` point loop (see `TUNING`).
