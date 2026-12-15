@@ -300,6 +300,8 @@ TILE_SIZES = {
     "gesummv": {13: (32, 4096), 6: (32, 4096)},
     # Smaller tiles for the innermost `t` point loop (see `TUNING`).
     "seidel-2d": {1: (16, 16, 16)},
+    # 50 wavefronts (parallel regions) instead of 126.
+    "trisolv": {6: (80, 80)},
 }
 
 
