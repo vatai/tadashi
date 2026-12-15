@@ -280,6 +280,9 @@ TUNING = {
     "seidel-2d": [[5, T.INTERCHANGE], [6, T.INTERCHANGE]],
     # Separate loops instead of guards for the cells next to the diagonal.
     "nussinov": [[5, T.SET_LOOP_OPT, 0, SEPARATE]],
+    # Distribute the fused, guarded innermost loop: one vectorised loop per
+    # statement.
+    "fdtd-2d": [[8, T.FULL_SPLIT]],
 }
 
 
@@ -301,6 +304,9 @@ TILE_SIZES = {
     # Values stored in a tile are reloaded later (no store-to-load stalls); 13
     # wavefronts (parallel regions) instead of 64.
     "jacobi-1d": {1: (176, 176)},
+    # Longer innermost `j` loops (diamonds of 112 in `(t, j)`); 10 wavefronts
+    # (parallel regions) instead of 33.
+    "fdtd-2d": {1: (112, 112, 32)},
 }
 
 
