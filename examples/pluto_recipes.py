@@ -310,6 +310,8 @@ TILE_SIZES = {
     # Values stored in a tile are reloaded later (no store-to-load stalls); 13
     # wavefronts (parallel regions) instead of 64.
     "jacobi-1d": {1: (176, 176)},
+    # Whole rows (4096 > 2 TSTEPS + N) in the vectorised `j` loop; diamonds of 22.
+    "jacobi-2d": {1: (22, 22, 4096)},
     # Longer innermost `j` loops (diamonds of 112 in `(t, j)`); 10 wavefronts
     # (parallel regions) instead of 33.
     "fdtd-2d": {1: (112, 112, 32)},
