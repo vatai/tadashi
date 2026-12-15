@@ -270,6 +270,8 @@ TUNING = {
     # A separate loop for the part where only one of the fused statements runs.
     "gemver": [[22, T.UNROLL_AND_JAM, 8], [7, T.SET_LOOP_OPT, 0, SEPARATE]],
     "gesummv": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
+    # Separate loops instead of guards for the cells next to the diagonal.
+    "nussinov": [[5, T.SET_LOOP_OPT, 0, SEPARATE]],
 }
 
 
