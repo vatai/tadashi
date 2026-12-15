@@ -287,6 +287,9 @@ TUNING = {
     "fdtd-2d": [[8, T.FULL_SPLIT]],
     # Eight rows of `B` at once: `C` is loaded once for eight products.
     "gemm": [[15, T.UNROLL_AND_JAM, 8]],
+    # Both column passes in one `j` loop, both row passes in one `i` loop: the
+    # input column / row of the second pass is still in the cache.
+    "deriche": [[1, T.FUSE, 11, 12], [1, T.FUSE, 8, 9]],
 }
 
 
@@ -319,6 +322,8 @@ TILE_SIZES = {
     "fdtd-2d": {1: (112, 112, 32)},
     # Whole rows of `C` and `B` (4096 > NJ) in the vectorised `j` loop.
     "gemm": {7: (32, 4096, 32)},
+    # Whole rows (4096 > H) in the vectorised `j` loop of both sums.
+    "deriche": {111: (32, 4096), 63: (32, 4096)},
 }
 
 
