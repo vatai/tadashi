@@ -169,7 +169,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      |---|---|---|---|---|---|---|
      | 2mm | 0.553 | 0.29 | 0.673 | 0.556 | 0.0629 | 0.136 |
      | 3mm | 0.92 | 0.471 | 1.19 | 0.907 | 0.0984 | 0.225 |
-     | atax | 0.00364 | 0.00417 | 0.0039 | 0.00446 | 0.00145 | 0.00145 |
+     | atax | 0.00362 | 0.00392 | 0.00384 | 0.00443 | 0.00107 | 0.0012 |
      | bicg | 0.00277 | 0.00388 | 0.00402 | 0.00276 | 0.00118 | 0.0013 |
      | cholesky | 0.858 | 0.266 | 0.327 | 0.858 | 0.082 | 0.083 |
      | correlation | 0.996 | 0.136 | 0.14 | 0.996 | 0.0387 | 0.0404 |
@@ -198,7 +198,8 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      | trmm | 0.596 | 0.0775 | 0.0811 | 0.596 | 0.0155 | 0.0175 |
 
      - The table is one final run of all 29 kernels after a clean rebuild of Tadashi (suite: 98 tests, 5 skipped, 0 failures), with `tuned()` of `examples/pluto_recipes.py` (`TILE_SIZES`, `TUNING`): min of 5 runs, min of 30 for the kernels under 20 ms (3 repetitions gave ratios off by up to 25% there). All 29: legal, same output, no new warnings.
-     - 12 threads: Tadashi is nowhere more than 2% slower than Pluto (gemver 0.98, trisolv 0.99) and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. 1 thread: more than 5% behind only on atax (0.94; 0.98 in the previous run of 30, a 4 ms kernel); nussinov was 0.92 and is 1.00 since its tuning (see below).
+     - 12 threads: Tadashi is nowhere more than 2% slower than Pluto (gemver 0.98, trisolv 0.99) and at least 1.7x faster on 2mm, 3mm, gemm, floyd-warshall, jacobi-1d, jacobi-2d. 1 thread: nowhere more than 5% behind; atax was 0.94 in that run, which is noise (see the next point); nussinov was 0.92 and is 1.00 since its tuning (see below).
+     - atax, 1 thread: **no gap, the 0.94 was noise.** Seven independent `verify.py` runs with the unchanged recipe (ms, Tadashi / Pluto, 1T): 30 repetitions 4.105 / 3.874, 4.113 / 4.249, 3.919 / 4.075; 100 repetitions 4.122 / 4.070, 3.923 / 4.067, 4.082 / 3.841, 4.089 / 4.492; ratios 0.94, 1.03, 1.04, 0.99, 1.04, 0.94, 1.10. The sign changes from run to run; the minimum of a whole run of 100 lands on about 3.9 ms or about 4.1 ms for either tool (original: 3.62-3.64 ms in all seven). What makes a whole run land on one or the other value was not investigated. 12 threads in the same runs: Tadashi 1.07-1.25 ms, Pluto 1.20-1.53 ms, ratio 1.03-1.24, Tadashi ahead in 7 of 7. The atax row is the minimum over the four runs of 100 (0.98 / 1.11). Nothing was compared in the generated sources and no recipe was changed.
      - Tiling makes the small/stencil kernels slower than the original on 1 thread for both tools (fdtd-2d, heat-3d, jacobi-1d/2d, mvt, atax, bicg).
    - `[x]` **Point loops of the diamond tiles** (recipes only): one shift of the first point band after the tiling, `FULL_SHIFT_VAR(i, 1)` (fdtd-2d: `PARTIAL_SHIFT_VAR` per statement with `j`). Inside a tile `(2t - i) mod 32 + i = 2t - T1`, so the points are ordered by time step and then by space, as in Pluto's `(t, 2t + i)`.
      - isl then generates unit-stride inner loops without guards or divisions, one per statement. Pluto/Tadashi at 1T / 12T, before -> after: jacobi-1d 0.94 / 0.71 -> 3.72 / 2.08, jacobi-2d 3.0 / 1.71 -> 3.72 / 1.94, heat-3d 0.84 / 0.89 -> 0.93 / 0.99, fdtd-2d 1.38 / 0.94 -> 1.38 / 0.89 (unchanged within noise). All four: legal, same output, no new warnings.
@@ -245,7 +246,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
      |---|---|---|---|---|---|---|
      | 2mm | yes | 17 | - | yes | 2.32 | 2.16 |
      | 3mm | yes | 25 | - | yes | 2.53 | 2.29 |
-     | atax | yes | 13 | - | yes | 0.94 | 1.00 |
+     | atax | yes | 13 | - | yes | 0.98 | 1.11 |
      | bicg | yes | 15 | - | yes | 1.04 | 1.10 |
      | cholesky | yes | 11 | INTERCHANGE | yes | 1.23 | 1.01 |
      | correlation | yes | 47 | tile sizes, UNROLL_AND_JAM | yes | 1.03 | 1.04 |
@@ -275,7 +276,7 @@ Status legend: `[ ]` open, `[~]` in progress, `[x]` done.
 
      - Coverage: Pluto's schedule is recreated for 26 of 29 kernels; for durbin, ludcmp and symm Pluto neither tiles nor parallelises, its schedule change is not reproduced and the runtimes are equal. Unroll-and-jam is available as `UNROLL_AND_JAM`.
      - Correctness: 29 of 29 legal, same output as the original, no new warnings. Pluto's own nussinov code gives a different output with 12 threads (data race); Tadashi rejects that schedule and uses a wavefront.
-     - Performance, 12 threads: nowhere more than 2% slower than Pluto; 1.7x or more faster on 6 kernels. 1 thread: more than 5% slower only on atax (0.94, within the noise of a 4 ms kernel).
+     - Performance, 12 threads: nowhere more than 2% slower than Pluto; 1.7x or more faster on 6 kernels. 1 thread: nowhere more than 5% slower (atax: 0.94-1.10 over seven runs of 30 or 100 repetitions, i.e. noise; nussinov 1.00 since its tuning).
      - Not done: the in-tree `tadashi/*.so` (root-owned, stale) were never rebuilt, everything ran from a scratch build; `FULL_SPLIT` on a `SET` inside a `SEQUENCE` is untested; nothing was run on Fugaku.
 
 7. `[x]` **Address review findings (`recreating-pluto-2-review.md`).**
