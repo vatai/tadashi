@@ -243,14 +243,12 @@ RECIPES = {
         [3, T.SET_PARALLEL, 0],
     ],
     "doitgen": [
+        # Pluto also tiles and parallelises the two loops over `sum`; a
+        # parallel region around 160 elements costs more than the loop.
         [6, T.FULL_SPLIT],
-        [12, T.TILE_1D, 32],
-        [12, T.SET_PARALLEL, 0],
         [8, T.TILE_2D, 32, 32],
         [10, T.INTERCHANGE],
         [8, T.SET_PARALLEL, 0],
-        [5, T.TILE_1D, 32],
-        [5, T.SET_PARALLEL, 0],
     ],
 }
 
@@ -276,9 +274,8 @@ TUNING = {
     # second as `(j, i)` (vectorised `i`); eight rows of `A` at once in both.
     "mvt": [[seq, T.FULL_SPLIT] for seq in [6, 5, 4]]
     + [[11, T.INTERCHANGE], [11, T.UNROLL_AND_JAM, 8], [6, T.UNROLL_AND_JAM, 8]],
-    # Two rows of `C4` at once; `sum = 0` without a parallel region: a tile loop
-    # over the only tile of its point loop takes the pragma (none is generated).
-    "doitgen": [[13, T.UNROLL_AND_JAM, 2], [7, T.TILE_1D, 4096], [6, T.INTERCHANGE]],
+    # Two rows of `C4` at once.
+    "doitgen": [[11, T.UNROLL_AND_JAM, 2]],
     # Separate loops instead of guards for the cells next to the diagonal.
     "nussinov": [[5, T.SET_LOOP_OPT, 0, SEPARATE]],
 }
@@ -295,9 +292,6 @@ TILE_SIZES = {
     "atax": {6: (32, 4096), 13: (256, 32)},
     # Whole rows and columns (4096 > N) in `i` tiles of 128 (the vectorised loop).
     "mvt": {1: (128, 4096)},
-    # `sum = 0` and `A = sum` (NP = 160 elements) untiled: the copy has one tile
-    # and therefore no parallel region.
-    "doitgen": {5: (4096,), 12: (4096,)},
 }
 
 
