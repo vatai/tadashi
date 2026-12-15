@@ -296,7 +296,9 @@ TILE_SIZES = {
     "covariance": {21: (32, 128, 32)},
     "correlation": {46: (32, 128, 32)},
     "trmm": {3: (40, 32, 32)},
-    "heat-3d": {4: (128,)},
+    # Whole rows (4096 > 2 TSTEPS + N) in the vectorised `k` loop; diamonds of
+    # 20: 6-7 tiles per wavefront (parallel region) instead of 4-5.
+    "heat-3d": {4: (4096,), 1: (20, 20, 32)},
     # `A x`: whole rows (4096 > N), no interleaved row pieces; `A' tmp`: longer `j`.
     "atax": {6: (32, 4096), 13: (256, 32)},
     # `A p`: whole rows (4096 > M); `A' r`: longer `j` (no reload of stored `s`).
