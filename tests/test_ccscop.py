@@ -389,9 +389,57 @@ class TestInvariants(unittest.TestCase):
         self.assertTrue(outer.transform(TrEnum.UNROLL_AND_JAM, 4))
         transformed = app.generate_code()
         code = transformed.source.read_text()
-        self.assertEqual(code.count("] += "), 5)
+        self.assertEqual(code.count("] += A["), 5 + 1)  # 1: `square`
         self.assertNotIn("if (", code)
         self.assertEqual(self._output(transformed), self._output(app))
+
+    def test_unroll_and_jam_rejects_reversed_dependence(self):
+        """`B[i][j]` reads `B[i - 1][j + 1]`: jamming reverses it."""
+        app = Simple("tests/unroll_and_jam.c", Pet())
+        outer = app.scops[1].schedule_tree[1]
+        self.assertFalse(outer.transform(TrEnum.UNROLL_AND_JAM, 4))
+
+    def _check_after_unroll_and_jam(self, scop_idx, jammed_idx, node_idx, step):
+        app = Simple("tests/unroll_and_jam.c", Pet())
+        scop = app.scops[scop_idx]
+        self.assertTrue(scop.schedule_tree[jammed_idx].transform(TrEnum.UNROLL_AND_JAM, 4))
+        node = scop.schedule_tree[node_idx]
+        self.assertIn(step[0], node.available_transformations)
+        self.assertTrue(node.transform(*step))
+        self.assertEqual(self._output(app.generate_code()), self._output(app))
+
+    def test_transformations_after_unroll_and_jam(self):
+        """On its tile loop, and on a loop above it."""
+        steps = [
+            [TrEnum.INTERCHANGE],
+            [TrEnum.TILE_1D, 4],
+            [TrEnum.UNROLL_AND_JAM, 2],
+            [TrEnum.FULL_SHIFT_VAL, 3],
+        ]
+        for scop_idx, jammed_idx, node_idx in [(0, 1, 1), (2, 2, 2), (2, 2, 1)]:
+            for step in steps + [[TrEnum.SKEW, 1]] * (node_idx == 1):
+                with self.subTest(scop=scop_idx, node=node_idx, step=step):
+                    args = (scop_idx, jammed_idx, node_idx, step)
+                    self._check_after_unroll_and_jam(*args)
+
+    def test_pragma_below_single_iteration_loops(self):
+        """Their iterators are skipped: the pragma stays on its loop."""
+        for scop_idx, node_idx in [(2, 2), (3, 3)]:
+            with self.subTest(scop=scop_idx):
+                recipe = [[node_idx, TrEnum.SET_PARALLEL, 0]]
+                app, transformed = self._parallel_code(scop_idx, recipe)
+                code = transformed.source.read_text().splitlines()
+                pragma = code.index("#pragma omp parallel for")
+                self.assertIn(f"_tadashi_{node_idx - 1} = 0", code[pragma + 1])
+                self.assertEqual(self._output(transformed), self._output(app))
+
+    def test_fuse_needs_increasing_indices(self):
+        sequence = Simple("tests/fuzz.c", Pet()).scops[2].schedule_tree[2]
+        self.assertEqual(sequence.node_type, NodeType.SEQUENCE)
+        for args in [(0, 0), (1, 0)]:
+            self.assertFalse(sequence.valid_args(TrEnum.FUSE, *args))
+            with self.assertRaises(ValueError):
+                sequence.transform(TrEnum.FUSE, *args)
 
     def _polly_output(self, app: Simple) -> bytes:
         self.addCleanup(app.output_binary.unlink, missing_ok=True)

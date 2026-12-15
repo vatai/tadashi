@@ -401,7 +401,7 @@ class FuseInfo(TransformInfo):
     def valid_args(node: Node, loop_idx1: int, loop_idx2: int):
         """A child without a loop runs in iteration 0 of the other one."""
         indices = [loop_idx1, loop_idx2]
-        if not all(TransformInfo._is_valid_child_idx(node, idx) for idx in indices):
+        if not 0 <= loop_idx1 < loop_idx2 < len(node.children):
             return False
         return any(FuseInfo._child_starts_with_band(node, idx) for idx in indices)
 

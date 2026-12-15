@@ -47,6 +47,7 @@
  */
 
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -54,8 +55,14 @@
 #include <isl/ast_build.h>
 #include <isl/id.h>
 #include <isl/id_to_id.h>
+#include <isl/map.h>
 #include <isl/printer.h>
+#include <isl/schedule.h>
+#include <isl/schedule_node.h>
+#include <isl/set.h>
 #include <isl/space.h>
+#include <isl/union_map.h>
+#include <isl/union_set.h>
 #include <isl/val.h>
 #include <pet.h>
 
@@ -489,7 +496,7 @@ annotate_band_loop(__isl_take isl_ast_node *node, void *user) {
  * The AST generator may put these loops inside `if`s and blocks, may
  * generate several of them, and generates none if the band has a
  * single iteration: the loops are identified by their iterator, which
- * is the one at the schedule depth of the mark.
+ * is the one at the schedule depth of the mark (see store_pragma_depth).
  */
 __isl_give isl_ast_node *
 after_mark(__isl_take isl_ast_node *mark_node, __isl_keep isl_ast_build *build,
@@ -500,16 +507,189 @@ after_mark(__isl_take isl_ast_node *mark_node, __isl_keep isl_ast_build *build,
     isl_id_free(mark_id);
     return mark_node;
   }
-  isl_space *space = isl_ast_build_get_schedule_space(build);
   snprintf(pragma.iterator, sizeof(pragma.iterator), "_tadashi_%d",
-           (int)isl_space_dim(space, isl_dim_set));
-  isl_space_free(space);
+           (int)(intptr_t)isl_id_get_user(mark_id));
   isl_ast_node *band_node = isl_ast_node_mark_get_node(mark_node);
   isl_ast_node_free(mark_node);
   band_node = isl_ast_node_map_descendant_bottom_up(
       band_node, annotate_band_loop, &pragma);
   isl_id_free(mark_id);
   return band_node;
+}
+
+/*
+ * The tiles which have all factor points for some iteration of the
+ * jammed loop, as `{ [outer..., tile] }`, given the schedule points
+ * `{ [outer..., tile, jammed, point] }`.
+ *
+ * The result is an intersection of projections and not a set
+ * difference, because isl replaces an isolated set by its convex hull.
+ */
+static __isl_give isl_set *
+full_tiles(__isl_take isl_set *points, int factor) {
+  isl_size point = isl_set_dim(points, isl_dim_set) - 1;
+  isl_set *full = isl_set_copy(points);
+  full = isl_set_project_out(full, isl_dim_set, point, 1);
+  for (int offset = 0; offset < factor; offset++) {
+    isl_set *present = isl_set_copy(points);
+    present = isl_set_fix_si(present, isl_dim_set, point, offset);
+    present = isl_set_project_out(present, isl_dim_set, point, 1);
+    full = isl_set_intersect(full, present);
+  }
+  isl_set_free(points);
+  return isl_set_project_out(full, isl_dim_set, point - 1, 1);
+}
+
+/*
+ * The AST build option which generates tiles, given as
+ * `{ [outer..., tile] }`, separately from the other tiles of the band
+ * with space band.
+ */
+static __isl_give isl_union_set *
+isolate_option(__isl_take isl_set *tiles, __isl_take isl_space *band) {
+  isl_size num_outer = isl_set_dim(tiles, isl_dim_set) - 1;
+  isl_map *map = isl_map_from_range(tiles);
+  map = isl_map_move_dims(map, isl_dim_in, 0, isl_dim_out, 0, num_outer);
+  if (isl_space_has_tuple_id(band, isl_dim_set)) {
+    isl_id *label = isl_space_get_tuple_id(band, isl_dim_set);
+    map = isl_map_set_tuple_id(map, isl_dim_out, label);
+  }
+  isl_space_free(band);
+  isl_set *option = isl_set_set_tuple_name(isl_map_wrap(map), "isolate");
+  return isl_union_set_from_set(option);
+}
+
+/*
+ * Generate the part isolated, given as `{ [outer..., band] }`, of
+ * the band node separately from the rest.
+ */
+static __isl_give isl_schedule_node *
+isolate(__isl_take isl_schedule_node *node, __isl_take isl_set *isolated) {
+  isl_space *band = isl_schedule_node_band_get_space(node);
+  isl_union_set *options = isl_schedule_node_band_get_ast_build_options(node);
+  options = isl_union_set_union(options, isolate_option(isolated, band));
+  return isl_schedule_node_band_set_ast_build_options(node, options);
+}
+
+static int
+is_mark(__isl_keep isl_schedule_node *node, const char *prefix) {
+  if (isl_schedule_node_get_type(node) != isl_schedule_node_mark)
+    return 0;
+  isl_id *id = isl_schedule_node_mark_get_id(node);
+  int has_prefix = !strncmp(isl_id_get_name(id), prefix, strlen(prefix));
+  isl_id_free(id);
+  return has_prefix;
+}
+
+/* isl_schedule_map_schedule_node_bottom_up callback: store the
+ * schedule depth of a `pragma` mark in its id.
+ *
+ * The AST build can not tell this depth: its schedule space lacks the
+ * dimensions of the outer loops with a single iteration.
+ */
+static __isl_give isl_schedule_node *
+store_pragma_depth(__isl_take isl_schedule_node *node, void *user) {
+  if (!is_mark(node, "pragma"))
+    return node;
+  isl_id *id = isl_schedule_node_mark_get_id(node);
+  intptr_t depth = isl_schedule_node_get_schedule_depth(node);
+  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
+  isl_id *with_depth = isl_id_alloc(ctx, isl_id_get_name(id), (void *)depth);
+  isl_id_free(id);
+  node = isl_schedule_node_delete(node);
+  return isl_schedule_node_insert_mark(node, with_depth);
+}
+
+/* Is innermost the last of num_loops directly nested bands with a
+ * single member?
+ */
+static int
+is_loop_nest(__isl_keep isl_schedule_node *innermost, int num_loops) {
+  isl_schedule_node *node = isl_schedule_node_copy(innermost);
+  int is_nest = 1;
+  for (int i = 0; is_nest && i < num_loops; i++) {
+    is_nest = isl_schedule_node_get_type(node) == isl_schedule_node_band &&
+              isl_schedule_node_band_n_member(node) == 1;
+    if (is_nest)
+      node = isl_schedule_node_parent(node);
+  }
+  isl_schedule_node_free(node);
+  return is_nest;
+}
+
+/* The values of the schedule at the child of loop, as
+ * `{ [outer..., loop] }`.
+ */
+static __isl_give isl_set *
+schedule_points(__isl_keep isl_schedule_node *loop) {
+  isl_schedule_node *child = isl_schedule_node_get_child(loop, 0);
+  isl_union_map *prefix = isl_schedule_node_get_prefix_schedule_relation(child);
+  isl_schedule_node_free(child);
+  return isl_set_from_union_set(isl_union_map_range(prefix));
+}
+
+/* Does the innermost loop of points only take values between 0 and
+ * factor - 1, i.e. can it be unrolled?
+ */
+static int
+has_factor_points(__isl_keep isl_set *points, int factor) {
+  isl_size point = isl_set_dim(points, isl_dim_set) - 1;
+  isl_set *expected = isl_set_copy(points);
+  expected = isl_set_lower_bound_si(expected, isl_dim_set, point, 0);
+  expected = isl_set_upper_bound_si(expected, isl_dim_set, point, factor - 1);
+  int is_bounded = isl_set_is_subset(points, expected) == isl_bool_true;
+  isl_set_free(expected);
+  return is_bounded;
+}
+
+/* Isolate the full tiles of the tile loop two levels above the point
+ * loop node, and unroll the point loop (without guards) in them; the
+ * other tiles are generated after them.
+ */
+static __isl_give isl_schedule_node *
+unroll_full_tiles(__isl_take isl_schedule_node *node, int factor) {
+  isl_set *tiles = full_tiles(schedule_points(node), factor);
+  isl_set *points = isl_set_add_dims(isl_set_copy(tiles), isl_dim_set, 2);
+  node = isl_schedule_node_band_member_set_isolate_ast_loop_type(
+      node, 0, isl_ast_loop_unroll);
+  node = isolate(node, points);
+  node = isolate(isl_schedule_node_ancestor(node, 2), tiles);
+  return isl_schedule_node_grandchild(node, 0, 0);
+}
+
+/* isl_schedule_map_schedule_node_bottom_up callback: replace an
+ * `unroll_and_jam` mark by the AST build options of unroll-and-jam.
+ *
+ * The mark is dropped if later transformations changed the loops
+ * around it: the generated code is then correct, but not unrolled.
+ */
+static __isl_give isl_schedule_node *
+apply_unroll_and_jam(__isl_take isl_schedule_node *node, void *user) {
+  if (!is_mark(node, "unroll_and_jam"))
+    return node;
+  int factor = 0;
+  isl_id *id = isl_schedule_node_mark_get_id(node);
+  sscanf(isl_id_get_name(id), "unroll_and_jam_%d", &factor);
+  isl_id_free(id);
+  node = isl_schedule_node_delete(node);
+  if (!is_loop_nest(node, 3))
+    return node;
+  isl_set *points = schedule_points(node);
+  int is_point_loop = has_factor_points(points, factor);
+  isl_set_free(points);
+  return is_point_loop ? unroll_full_tiles(node, factor) : node;
+}
+
+/* Turn the marks of the schedule tree into what the AST generator
+ * needs.  The pragma depths are stored first, because isl does not
+ * modify the tree above an isolated band.
+ */
+static __isl_give isl_schedule *
+prepare_marks(__isl_take isl_schedule *schedule) {
+  schedule = isl_schedule_map_schedule_node_bottom_up(schedule,
+                                                      store_pragma_depth, NULL);
+  return isl_schedule_map_schedule_node_bottom_up(schedule,
+                                                  apply_unroll_and_jam, NULL);
 }
 
 /* isl_union_map_foreach_map callback: track max output dim across all maps. */
@@ -535,6 +715,21 @@ _schedule_num_iterators(__isl_keep isl_schedule *schedule) {
   return max_dim < 0 ? 0 : (size_t)max_dim;
 }
 
+/* The names of the loop iterators: `_tadashi_<schedule depth>`. */
+static __isl_give isl_id_list *
+iterator_names(__isl_keep isl_schedule *schedule) {
+  isl_ctx *ctx = isl_schedule_get_ctx(schedule);
+  size_t num_iterators = _schedule_num_iterators(schedule);
+  isl_id_list *iterators = isl_id_list_alloc(ctx, num_iterators);
+  for (size_t i = 0; i < num_iterators; i++) {
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), "_tadashi_%zu", i);
+    isl_id *id = isl_id_alloc(ctx, buffer, NULL);
+    iterators = isl_id_list_add(iterators, id);
+  }
+  return iterators;
+}
+
 __isl_give isl_printer *
 codegen(__isl_take isl_printer *p, __isl_keep struct pet_scop *scop,
         __isl_take isl_schedule *schedule) {
@@ -549,14 +744,8 @@ codegen(__isl_take isl_printer *p, __isl_keep struct pet_scop *scop,
   build = isl_ast_build_alloc(ctx);
   build = isl_ast_build_set_at_each_domain(build, at_domain, id2stmt);
   build = isl_ast_build_set_after_each_mark(build, after_mark, NULL);
-  size_t num_iterators = _schedule_num_iterators(schedule);
-  isl_id_list *iterators = isl_id_list_alloc(ctx, num_iterators);
-  for (size_t i = 0; i < num_iterators; i++) {
-    char buffer[32];
-    snprintf(buffer, sizeof(buffer), "_tadashi_%zu", i);
-    isl_id *id = isl_id_alloc(ctx, buffer, NULL);
-    iterators = isl_id_list_add(iterators, id);
-  }
+  schedule = prepare_marks(schedule);
+  isl_id_list *iterators = iterator_names(schedule);
   build = isl_ast_build_set_iterators(build, iterators);
   node = isl_ast_build_node_from_schedule(build, schedule);
   print_options = isl_ast_print_options_alloc(ctx);

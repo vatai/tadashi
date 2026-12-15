@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 from tadashi.apps import Polybench
-from tadashi.node_type import NodeType
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "examples"))
 from pluto_recipes import RECIPES, TILE_SIZES, TUNING, tuned
@@ -38,8 +37,8 @@ class TestPlutoRecipes(unittest.TestCase):
                 self.assertTrue(self._transformed(benchmark, tuned).legal)
 
     def _num_parallel_marks(self, app: Polybench) -> int:
-        nodes = app.scops[0].schedule_tree
-        return sum(node.node_type == NodeType.MARK for node in nodes)
+        schedule = app.scops[0].schedule_tree[0].yaml_str
+        return schedule.count('mark: "pragma_parallel')
 
     def test_representatives_keep_output_and_pragmas(self):
         for benchmark in REPRESENTATIVES + TUNED_REPRESENTATIVES:

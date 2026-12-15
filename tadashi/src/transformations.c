@@ -7,7 +7,6 @@
 #include <isl/ctx.h>
 #include <isl/id.h>
 #include <isl/local_space.h>
-#include <isl/map.h>
 #include <isl/schedule.h>
 #include <isl/schedule_node.h>
 #include <isl/set.h>
@@ -312,6 +311,7 @@ __isl_give isl_schedule_node *
 tadashi_fuse(__isl_take isl_schedule_node *node, int idx1, int idx2) {
   assert(0 <= idx1 && idx1 < isl_schedule_node_n_children(node));
   assert(0 <= idx2 && idx2 < isl_schedule_node_n_children(node));
+  assert(idx1 < idx2);
 
   if (2 == isl_schedule_node_n_children(node))
     return tadashi_full_fuse(node);
@@ -699,69 +699,13 @@ tadashi_set_loop_opt(__isl_take isl_schedule_node *node, int pos, int opt) {
 }
 
 /**
- * The tiles of the band three levels above \p leaf which have all
- * \p factor points for some iteration of the jammed loop, as
- * `{ [outer..., tile] }`.
- *
- * The schedule dimensions at \p leaf are `[outer..., tile, jammed, point]`.
- * The result is an intersection of projections and not a set
- * difference, because isl replaces an isolated set by its convex hull.
- */
-static __isl_give isl_set *
-full_tiles(__isl_keep isl_schedule_node *leaf, int factor) {
-  isl_union_map *prefix = isl_schedule_node_get_prefix_schedule_relation(leaf);
-  isl_set *points = isl_set_from_union_set(isl_union_map_range(prefix));
-  isl_size point = isl_set_dim(points, isl_dim_set) - 1;
-  isl_set *full = isl_set_copy(points);
-  full = isl_set_project_out(full, isl_dim_set, point, 1);
-  for (int offset = 0; offset < factor; offset++) {
-    isl_set *present = isl_set_copy(points);
-    present = isl_set_fix_si(present, isl_dim_set, point, offset);
-    present = isl_set_project_out(present, isl_dim_set, point, 1);
-    full = isl_set_intersect(full, present);
-  }
-  isl_set_free(points);
-  return isl_set_project_out(full, isl_dim_set, point - 1, 1);
-}
-
-/**
- * The AST build option which generates \p tiles, given as
- * `{ [outer..., tile] }`, separately from the other tiles of the band
- * with space \p band.
- */
-static __isl_give isl_union_set *
-isolate_option(__isl_take isl_set *tiles, __isl_take isl_space *band) {
-  isl_size num_outer = isl_set_dim(tiles, isl_dim_set) - 1;
-  isl_map *map = isl_map_from_range(tiles);
-  map = isl_map_move_dims(map, isl_dim_in, 0, isl_dim_out, 0, num_outer);
-  if (isl_space_has_tuple_id(band, isl_dim_set)) {
-    isl_id *label = isl_space_get_tuple_id(band, isl_dim_set);
-    map = isl_map_set_tuple_id(map, isl_dim_out, label);
-  }
-  isl_space_free(band);
-  isl_set *option = isl_set_set_tuple_name(isl_map_wrap(map), "isolate");
-  return isl_union_set_from_set(option);
-}
-
-/**
- * Generate the part \p isolated, given as `{ [outer..., band] }`, of
- * the band \p node separately from the rest.
- */
-static __isl_give isl_schedule_node *
-isolate(__isl_take isl_schedule_node *node, __isl_take isl_set *isolated) {
-  isl_space *band = isl_schedule_node_band_get_space(node);
-  isl_union_set *options = isl_schedule_node_band_get_ast_build_options(node);
-  options = isl_union_set_union(options, isolate_option(isolated, band));
-  return isl_schedule_node_band_set_ast_build_options(node, options);
-}
-
-/**
  * Unroll-and-jam: unroll \p factor iterations of a loop into the body
  * of the loop below it.
  *
  * The loop is tiled with \p factor and its point loop is moved below
- * the next loop.  Full tiles are isolated and only their point loop is
- * unrolled (without guards); the other tiles are generated after them.
+ * the next loop.  The point loop is marked: the code generator unrolls
+ * it in the full tiles (see `codegen.c`), so the schedule tree has no
+ * AST build option which would prevent further transformations.
  *
  * @param node Band node above a band node
  * @param factor Number of unrolled iterations
@@ -769,13 +713,11 @@ isolate(__isl_take isl_schedule_node *node, __isl_take isl_set *isolated) {
  */
 __isl_give isl_schedule_node *
 tadashi_unroll_and_jam(__isl_take isl_schedule_node *node, int factor) {
+  char mark[LABEL_BUFFER_SIZE];
+  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
+  snprintf(mark, sizeof(mark), "unroll_and_jam_%d", factor);
   node = tadashi_tile_1d(node, factor);
   node = tadashi_interchange(isl_schedule_node_first_child(node));
-  node = isl_schedule_node_band_member_set_isolate_ast_loop_type(
-      node, 0, isl_ast_loop_unroll);
-  node = isl_schedule_node_first_child(node);
-  isl_set *tiles = full_tiles(node, factor);
-  isl_set *points = isl_set_add_dims(isl_set_copy(tiles), isl_dim_set, 2);
-  node = isolate(isl_schedule_node_parent(node), points);
-  return isolate(isl_schedule_node_ancestor(node, 2), tiles);
+  node = isl_schedule_node_insert_mark(node, isl_id_alloc(ctx, mark, NULL));
+  return isl_schedule_node_ancestor(node, 2);
 }
