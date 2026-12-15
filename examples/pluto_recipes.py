@@ -277,6 +277,9 @@ TUNING = {
     + [[11, T.INTERCHANGE], [11, T.UNROLL_AND_JAM, 8], [6, T.UNROLL_AND_JAM, 8]],
     # Two rows of `C4` at once.
     "doitgen": [[11, T.UNROLL_AND_JAM, 2]],
+    # Point loops `(t + i, 2t + i + j, t)`: along the innermost `t` the value
+    # carried to the next iteration is the last term of the sum (1 add + 1 div).
+    "seidel-2d": [[5, T.INTERCHANGE], [6, T.INTERCHANGE]],
     # Separate loops instead of guards for the cells next to the diagonal.
     "nussinov": [[5, T.SET_LOOP_OPT, 0, SEPARATE]],
 }
@@ -295,6 +298,8 @@ TILE_SIZES = {
     "mvt": {1: (128, 4096)},
     # `B x` and `A x`: whole rows (4096 > N), no interleaved row pieces.
     "gesummv": {13: (32, 4096), 6: (32, 4096)},
+    # Smaller tiles for the innermost `t` point loop (see `TUNING`).
+    "seidel-2d": {1: (16, 16, 16)},
 }
 
 
