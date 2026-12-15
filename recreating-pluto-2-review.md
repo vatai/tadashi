@@ -2,15 +2,15 @@
 
 ## Branch & Scope
 
-- **Branch:** `recreating-pluto-2` (`HEAD` at `07a9f81`, reviewing fixes in `0afd35f` and agent prompt in `07a9f81`)
+- **Branch:** `recreating-pluto-2` (`HEAD` at `a92b119`, verifying post-review housekeeping commits `15ff5c4`, `433bb8f`, `a92b119` after `0afd35f` / `07a9f81`)
 - **Base:** `origin/cgo` (`2d7e843`)
-- **Diff:** 27 files changed, +2135 / -195 (`tadashi/src/{ccscop.cc,ccscop.h,codegen.c,transformations.c,transformations.h}`, `tadashi/{__init__.py,_tr_wrappers.py,apps.py,scop.py,transformations.pxd,translators.py}`, `examples/{README.org,pluto_recipes.py,evaluation/pluto/verify.py}`, `tests/{fuzz.c,pragma_placement.c,split_parallel.c,test_apps.py,test_ccscop.py,test_pluto_recipes.py,test_skew.c,test_swap.c,unroll_and_jam.c}`, `.claude/agents/tadashi-fixer.md`, `PLAN.md`, `README.md`, `recreating-pluto-2-review.md`).
+- **Diff:** 27 files changed, +2123 / -195 (`tadashi/src/{ccscop.cc,ccscop.h,codegen.c,transformations.c,transformations.h}`, `tadashi/{__init__.py,_tr_wrappers.py,apps.py,scop.py,transformations.pxd,translators.py}`, `examples/{README.org,pluto_recipes.py,evaluation/pluto/verify.py}`, `tests/{fuzz.c,pragma_placement.c,split_parallel.c,test_apps.py,test_ccscop.py,test_pluto_recipes.py,test_skew.c,test_swap.c,unroll_and_jam.c}`, `.claude/agents/tadashi-fixer.md`, `PLAN.md`, `README.md`, `recreating-pluto-2-review.md`).
 
 ## Verdict
 
 **APPROVE**
 
-All 1 Blocker, 2 Major, and 1 formatting Minor findings from the previous review (`ab49eb2`) are cleanly resolved in `0afd35f` and verified by regression tests, targeted soundness probes, `clang-format`, and the full 102-test suite (0 failures). Only one non-blocking Minor housekeeping item awaiting user confirmation remains open.
+All findings (1 Blocker, 2 Major, 2 Minor) are resolved. No source, test, or example file changed since `0afd35f`; the previously open Minor item is closed per user decision (`TILE_SIZES` stays in `examples/pluto_recipes.py`) and verified cleanup of all 31 untracked binaries/dumps in `examples/polybench`.
 
 ## Open Findings
 
@@ -24,11 +24,7 @@ All 1 Blocker, 2 Major, and 1 formatting Minor findings from the previous review
 
 ### Minor
 
-1. **Untracked artifacts in working tree / `examples/polybench` submodule and `TILE_SIZES` confirmation**
-   - **Location:** Repo root (`.outfilename`, `.regtile`, `.srcfilename`, `examples/evaluation/pluto/.{outfilename,regtile,srcfilename}`, `examples/inputs/depnodep`), `examples/polybench` (135 untracked files including pre-existing `*.pluto.EXTRALARGE_O3.x` binaries and `deriche-TMPFILE-*.dump`), `examples/pluto_recipes.py:278-283` (`TILE_SIZES`).
-   - **Issue:** None of these files are tracked in git, and neither the test suite nor `verify.py` creates new ones, but `# Specification` requires no compiled binaries inside `examples/polybench`, and `PLAN.md:242,287` flags `TILE_SIZES` (dataset-specific tile sizes in `examples/pluto_recipes.py`) for user confirmation.
-   - **Evidence:** `git -C examples/polybench status --short | wc -l` reports 135 untracked entries (unchanged across test/verify runs).
-   - **Instruction:** User decision needed: confirm whether to remove the pre-existing untracked `*.x` / `*.dump` binaries in `examples/polybench`, and confirm keeping `TILE_SIZES` in `examples/pluto_recipes.py`.
+*(None.)*
 
 ## Resolved Findings
 
@@ -48,11 +44,18 @@ All 1 Blocker, 2 Major, and 1 formatting Minor findings from the previous review
 4. **[Resolved — Minor] `.clang-format` violations in `tadashi/src/transformations.h` and stale note in `PLAN.md` (`0afd35f`)**
    - `tadashi/src/transformations.h` formatted cleanly; `PLAN.md:237` updated. Verified 0 violations across all modified/added C/C++ sources and test inputs.
 
+5. **[Resolved — Minor] Untracked binaries in `examples/polybench` and `TILE_SIZES` confirmation (`15ff5c4`, `433bb8f`, `a92b119`)**
+   - User confirmed keeping `TILE_SIZES` in `examples/pluto_recipes.py` and instructed deletion of the 31 untracked binaries in `examples/polybench` (29 `*.pluto.EXTRALARGE_O3.x`, 2 `deriche-TMPFILE-*.dump`).
+   - Verified `find examples/polybench -type f \( -name '*.x' -o -name '*.dump' -o -name '*.o' -o -name '*.out' -o -executable \)` returns empty; the 104 remaining untracked files in `examples/polybench` are solely text Pluto references (29 `*.pluto.c` and 75 `*.pluto.cloog`).
+
 ## Checks Run
 
-- **Clean scratch build:** `python3 setup.py build --build-base /tmp/tadashi-review2-build` — succeeded with 0 C/C++ warnings on `ccscop.cc`, `codegen.c`, `transformations.c` (scratch dir removed afterward).
-- **Full unit test suite:** `PYTHONPATH=/tmp/tadashi-review2-build/lib.linux-x86_64-cpython-312:. python3 -P -m unittest discover tests -v --locals` (with `examples` symlinked into the scratch build dir) — **102 tests, 5 skipped, 0 failures** (`147.778s`).
-- **Formatting:** `opt/llvm21/bin/clang-format --dry-run --Werror` on `tadashi/src/{ccscop.cc,ccscop.h,codegen.c,transformations.c,transformations.h}` and `tests/{fuzz,pragma_placement,split_parallel,unroll_and_jam}.c` — **0 violations**.
-- **PolyBench recipe verification (`--dataset SMALL --repeat 1`):** `verify.py` on all 7 `UNROLL_AND_JAM`-tuned kernels (`syr2k`, `trmm`, `covariance`, `correlation`, `trisolv`, `gemver`, `gesummv`) plus 5 wavefront/diamond kernels (`cholesky`, `fdtd-2d`, `heat-3d`, `jacobi-1d`, `nussinov`) — all `legal: True`, `new warnings: []`, `same output: True`; inspected generated `trmm` code confirming 8 unrolled unguarded statements and `#pragma omp parallel for` on `_tadashi_0`.
-- **Targeted soundness probes:** 3D double `UNROLL_AND_JAM` (`j` then `i`), `UNROLL_AND_JAM` + `SET_PARALLEL` (outer / tile / jammed / point / innermost below unrolled point loop), `20x1000` `TILE_2D(32, 32)` + `SET_PARALLEL(0)`, outer `UNROLL` + inner `SET_PARALLEL`, `N=2 < factor=4` `UNROLL_AND_JAM(4)`, `UNROLL_AND_JAM(4)` + shifted point loop, `UNROLL_AND_JAM(4)` over `SEQUENCE` body, degenerate outer loop + `SEQUENCE` + `SET_PARALLEL`, and degenerate outer loop + stacked `SET_PARALLEL` — all clean (0 GCC warnings, 0 ISL errors/refcount leaks, matching outputs).
-- **Guardrail & hygiene audit:** All functions added/modified in `0afd35f` are 7–18 lines (`< 25` lines; `codegen()` shortened to 33 lines); `paper/` untouched; no existing `tests/test_*.c` modified; `# Goal` and `# Specification` unchanged since `c2b1604`; `Polly.tr_block()` includes `UNROLL_AND_JAM`; no Fugaku-specific Python logic added; `git status` and `examples/polybench` unchanged after all checks.
+- **Delta check (`0afd35f..a92b119`):** `git diff 0afd35f..HEAD -- tadashi/ tests/ examples/` is empty; only `.claude/agents/tadashi-fixer.md` (`07a9f81`), `recreating-pluto-2-review.md` (`c5c2588`), and `PLAN.md` (`c5c2588`, `15ff5c4`, `433bb8f`, `a92b119`, `# Plan/Steps` only; `# Goal` and `# Specification` unchanged) changed.
+- **Submodule hygiene (`a92b119`):** `git -C examples/polybench status --short` shows 104 untracked text files (29 `*.pluto.c`, 75 `*.pluto.cloog`); `find examples/polybench -type f \( -name '*.x' -o -name '*.dump' -o -name '*.o' -o -name '*.out' -o -executable \)` reports 0 matches.
+- **Formatting (`a92b119`):** `opt/llvm21/bin/clang-format --dry-run --Werror` on `tadashi/src/{ccscop.cc,ccscop.h,codegen.c,transformations.c,transformations.h}` and `tests/{fuzz,pragma_placement,split_parallel,unroll_and_jam}.c` — **0 violations**.
+- **Code/test/probe verification carried over from unchanged `0afd35f`:**
+  - Clean scratch build (`python3 setup.py build --build-base /tmp/tadashi-review2-build`) — 0 C/C++ warnings.
+  - Full unit test suite — **102 tests, 5 skipped, 0 failures** (`147.778s`).
+  - PolyBench recipe verification (`verify.py --dataset SMALL --repeat 1`) on 12 kernels (all 7 `UNROLL_AND_JAM`-tuned kernels + 5 wavefront/diamond kernels) — all `legal: True`, `new warnings: []`, `same output: True`.
+  - Targeted soundness probes (multi-step `UNROLL_AND_JAM`, `SET_PARALLEL` beneath single-iteration/unrolled loops, edge-case bounds/sequences) — all clean (0 GCC warnings, 0 ISL errors/refcount leaks, matching outputs).
+  - Guardrail audit: all added/modified functions `< 25` lines (`codegen()` shortened to 33 lines); `paper/` untouched; no existing `tests/test_*.c` modified; `Polly.tr_block()` includes `UNROLL_AND_JAM`; no Fugaku-specific Python logic.
