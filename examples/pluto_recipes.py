@@ -107,13 +107,9 @@ RECIPES = {
     "bicg": [[12, T.FULL_SPLIT], [7, T.FULL_SPLIT]]
     + swaps((0, 1), (1, 3), (2, 3))
     + ATAX_LIKE,
-    "gesummv": [[9, T.FULL_SPLIT], [2, T.FULL_SPLIT]]
-    + swaps((0, 1), (1, 3), (2, 3))
-    + tile_parallel(17, 1)
-    + tile_parallel(13, 2)
-    + tile_parallel(10, 1)
-    + tile_parallel(6, 2)
-    + tile_parallel(3, 1),
+    # Not Pluto's schedule (five parallel loop nests): the original nest in
+    # parallel `i` tiles, i.e. one parallel region.
+    "gesummv": tile_parallel(1, 1),
     "covariance": [[19, T.FULL_SPLIT], [18, T.FULL_SPLIT], [4, T.FULL_SPLIT]]
     + swaps((3, 4), (2, 3), (1, 2), (0, 1))
     + [[1, T.FUSE, 6, 7], [27, T.FULL_FUSE]]
@@ -267,8 +263,10 @@ TUNING = {
     "trisolv": [[11, T.UNROLL_AND_JAM, 8], [10, T.SET_LOOP_OPT, 0, ATOMIC]],
     # Distribute the fused innermost loop: the compiler vectorises both halves.
     "gemver": [[22, T.UNROLL_AND_JAM, 8], [8, T.FULL_SPLIT]],
-    # Eight rows of `A` / `B` at once (whole rows, see `TILE_SIZES`).
-    "gesummv": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
+    # The five statements in loop nests of their own inside each tile (sums in
+    # registers), eight rows of `A` / `B` at once.
+    "gesummv": [[11, T.FULL_SPLIT], [4, T.FULL_SPLIT]]
+    + [[15, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
     # Eight rows of `A` at once in both products (rows untiled in the first).
     "atax": [[23, T.UNROLL_AND_JAM, 8], [11, T.UNROLL_AND_JAM, 8]],
     # Distribute the products inside the `i` tile loop: sums in registers; the
@@ -296,8 +294,6 @@ TILE_SIZES = {
     "atax": {6: (32, 4096), 13: (256, 32)},
     # Whole rows and columns (4096 > N) in `i` tiles of 128 (the vectorised loop).
     "mvt": {1: (128, 4096)},
-    # `B x` and `A x`: whole rows (4096 > N), no interleaved row pieces.
-    "gesummv": {13: (32, 4096), 6: (32, 4096)},
     # Smaller tiles for the innermost `t` point loop (see `TUNING`).
     "seidel-2d": {1: (16, 16, 16)},
     # 50 wavefronts (parallel regions) instead of 126.
