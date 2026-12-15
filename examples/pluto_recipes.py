@@ -298,6 +298,9 @@ TILE_SIZES = {
     "seidel-2d": {1: (16, 16, 16)},
     # 50 wavefronts (parallel regions) instead of 126.
     "trisolv": {6: (80, 80)},
+    # Values stored in a tile are reloaded later (no store-to-load stalls); 13
+    # wavefronts (parallel regions) instead of 64.
+    "jacobi-1d": {1: (176, 176)},
 }
 
 
