@@ -47,9 +47,9 @@ branch name replaced with `-`) for the **current git branch**
       small scops in `tests/*.c`); include a negative test where soundness is
       at stake. Changing an existing assertion needs a stated reason.
 3. Verify:
-   - Build out of tree (the in-tree `tadashi/*.so` may be stale and not
-     writable): `python3 setup.py -q build --build-base <scratch>/base --build-lib <scratch>/lib`,
-     then `PYTHONPATH=<scratch>/lib:. python3 -P -m unittest discover tests`.
+   - Rebuild the extension in place and run the suite:
+     `python3 setup.py -q build_ext --inplace`, then
+     `python3 -m unittest discover tests`.
      Report the counts (run, skipped, failed).
    - `opt/llvm21/bin/clang-format --dry-run --Werror` on every touched C/C++
      file and test input (use `clang-format` from `PATH` if that one is missing).
