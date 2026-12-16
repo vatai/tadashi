@@ -38,6 +38,10 @@ def split(scop: Scop, split_idx: int):
     scop.ptr_ccscop.current_node = tadashi_split(scop.ptr_ccscop.current_node, split_idx)
 
 @cython.ccall
+def swap(scop: Scop, idx1: int, idx2: int):
+    scop.ptr_ccscop.current_node = tadashi_swap(scop.ptr_ccscop.current_node, idx1, idx2)
+
+@cython.ccall
 def scale(scop: Scop, val: int):
     scop.ptr_ccscop.current_node = tadashi_scale(scop.ptr_ccscop.current_node, val)
 
@@ -64,6 +68,14 @@ def full_shift_param(scop: Scop, param_idx: int, coeff: int):
 @cython.ccall
 def partial_shift_param(scop: Scop, pa_idx: int, param_idx: int, coeff: int):
     scop.ptr_ccscop.current_node = tadashi_partial_shift_param(scop.ptr_ccscop.current_node, pa_idx, param_idx, coeff)
+
+@cython.ccall
+def skew(scop: Scop, coeff: int):
+    scop.ptr_ccscop.current_node = tadashi_skew(scop.ptr_ccscop.current_node, coeff)
+
+@cython.ccall
+def unroll_and_jam(scop: Scop, factor: int):
+    scop.ptr_ccscop.current_node = tadashi_unroll_and_jam(scop.ptr_ccscop.current_node, factor)
 
 @cython.ccall
 def set_parallel(scop: Scop, num_threads: int):

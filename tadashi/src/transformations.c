@@ -64,7 +64,7 @@ split_and_sel_labels(__isl_take isl_schedule_node *node, const char **label,
     if (i < dim - 1)
       node = isl_schedule_node_band_split(node, 1);
     mupa = isl_schedule_node_band_get_partial_schedule(node);
-    sprintf(buffer, "%s_tile%dd_%s", label[i], dim, str);
+    snprintf(buffer, sizeof(buffer), "%s_tile%dd_%s", label[i], dim, str);
     mupa = isl_multi_union_pw_aff_set_tuple_name(mupa, isl_dim_out, buffer);
     node = isl_schedule_node_delete(node);
     node = isl_schedule_node_insert_partial_schedule(node, mupa);
@@ -225,73 +225,68 @@ _fuse_insert_outer_shorter_sequence(__isl_take isl_schedule_node *node,
   return node;
 }
 
-struct _fuse_result_t {
-  isl_union_set *filter;
-  isl_union_set_list *filters;
-  isl_multi_union_pw_aff *mupa;
-};
-
-static __isl_give isl_schedule_node *
-_fuse_get_filter_and_mupa(__isl_take isl_schedule_node *node, int idx,
-                          struct _fuse_result_t *result,
-                          isl_union_set_list **filters) {
-  // Go down to first merged/non-empty filter and get the filter; Go
-  // further down to the schedule node to get the schedule mupa and
-  // restrict it to the filter. Go back up 2x (to the original node).
-  isl_union_set *tmp;
-  node = isl_schedule_node_child(node, idx);
-  result->filter = isl_schedule_node_filter_get_filter(node);
-  node = isl_schedule_node_first_child(node);
-  result->mupa = isl_schedule_node_band_get_partial_schedule(node);
-  result->mupa =
-      isl_multi_union_pw_aff_reset_tuple_id(result->mupa, isl_dim_out);
-  result->mupa =
-      isl_multi_union_pw_aff_intersect_domain(result->mupa, result->filter);
-  node = isl_schedule_node_parent(node);
-  node = isl_schedule_node_parent(node);
-  tmp = isl_union_set_copy(result->filter);
-  isl_size pos = isl_union_set_list_size(*filters);
-  *filters = isl_union_set_list_insert(*filters, pos, tmp);
-  return node;
+static int
+_child_starts_with_band(__isl_keep isl_schedule_node *node, int pos) {
+  isl_schedule_node *child = isl_schedule_node_get_child(node, pos);
+  child = isl_schedule_node_first_child(child);
+  int is_band = isl_schedule_node_get_type(child) == isl_schedule_node_band;
+  isl_schedule_node_free(child);
+  return is_band;
 }
 
+static __isl_give isl_multi_union_pw_aff *
+_zero_schedule(__isl_take isl_union_set *domain) {
+  isl_ctx *ctx = isl_union_set_get_ctx(domain);
+  isl_multi_val *zero = isl_multi_val_zero(isl_space_set_alloc(ctx, 0, 1));
+  return isl_multi_union_pw_aff_multi_val_on_domain(domain, zero);
+}
+
+/**
+ * Take the schedule of the loop directly below a filter.
+ *
+ * @param node The filter node
+ * @param[out] mupa The schedule of the (deleted) band below \p node,
+ * restricted to the filter; zero if there is no band, i.e. statements outside
+ * of the loops they are fused with run in iteration 0
+ * @returns The filter node
+ */
+static __isl_give isl_schedule_node *
+_pop_schedule_below_filter(__isl_take isl_schedule_node *node,
+                           isl_multi_union_pw_aff **mupa) {
+  isl_union_set *filter = isl_schedule_node_filter_get_filter(node);
+  node = isl_schedule_node_first_child(node);
+  if (isl_schedule_node_get_type(node) != isl_schedule_node_band) {
+    *mupa = _zero_schedule(filter);
+    return isl_schedule_node_parent(node);
+  }
+  *mupa = isl_schedule_node_band_get_partial_schedule(node);
+  *mupa = isl_multi_union_pw_aff_reset_tuple_id(*mupa, isl_dim_out);
+  *mupa = isl_multi_union_pw_aff_intersect_domain(*mupa, filter);
+  node = isl_schedule_node_delete(node);
+  return isl_schedule_node_parent(node);
+}
+
+/**
+ * Fuse all the children of a sequence (or set) into one loop.
+ *
+ * @param node The sequence (or set) node; at least one child has to start
+ * with a band
+ * @returns The new band node, above the sequence
+ */
 __isl_give isl_schedule_node *
 tadashi_full_fuse(__isl_take isl_schedule_node *node) {
-  // To merge all band node children of a sequence, take their partial
-  // schedules, intersect them with the corresponding filters and take
-  // the union.
-
-  // Introduce a new band node on top of the sequence using If you
-  // want, you can then also delete the original band nodes, but this
-  // is not strictly required since they will mostly be ignored during
-  // AST generation.
-  assert(isl_schedule_node_get_type(node) == isl_schedule_node_sequence ||
-         isl_schedule_node_get_type(node) == isl_schedule_node_set);
   isl_size num_children = isl_schedule_node_n_children(node);
-  node = isl_schedule_node_first_child(node);
   isl_multi_union_pw_aff *mupa = NULL;
-  for (isl_size i = 0; i < num_children; i++) {
-    assert(isl_schedule_node_get_type(node) == isl_schedule_node_filter);
-    isl_union_set *filter;
+  int num_bands = 0;
+  for (isl_size pos = 0; pos < num_children; pos++) {
     isl_multi_union_pw_aff *tmp;
-    filter = isl_schedule_node_filter_get_filter(node);
-    node = isl_schedule_node_first_child(node);
-    assert(isl_schedule_node_get_type(node) == isl_schedule_node_band);
-    tmp = isl_schedule_node_band_get_partial_schedule(node);
-    tmp = isl_multi_union_pw_aff_intersect_domain(tmp, filter);
-    tmp = isl_multi_union_pw_aff_reset_tuple_id(tmp, isl_dim_out);
-    if (mupa == NULL) {
-      mupa = tmp;
-    } else {
-      mupa = isl_multi_union_pw_aff_union_add(mupa, tmp);
-    }
-    node = isl_schedule_node_delete(node);
+    num_bands += _child_starts_with_band(node, pos);
+    node = isl_schedule_node_child(node, pos);
+    node = _pop_schedule_below_filter(node, &tmp);
     node = isl_schedule_node_parent(node);
-    if (i == num_children - 1)
-      node = isl_schedule_node_parent(node);
-    else
-      node = isl_schedule_node_next_sibling(node);
+    mupa = mupa ? isl_multi_union_pw_aff_union_add(mupa, tmp) : tmp;
   }
+  assert(num_bands > 0);
   mupa = isl_multi_union_pw_aff_set_tuple_name(mupa, isl_dim_out, "Fused");
   node = isl_schedule_node_insert_partial_schedule(node, mupa);
   node = isl_schedule_node_first_child(node);
@@ -300,33 +295,30 @@ tadashi_full_fuse(__isl_take isl_schedule_node *node) {
   return node;
 }
 
+/**
+ * Fuse two children of a sequence (or set) into one loop.
+ *
+ * @param node The sequence (or set) node
+ * @param idx1 Index of the first child
+ * @param idx2 Index of the second child; at least one of the two has to start
+ * with a band
+ * @returns The sequence node, with one child less
+ *
+ * A sequence with the two filters replaced by their union is inserted above
+ * \p node, and the copy of \p node below the union is fused completely.
+ */
 __isl_give isl_schedule_node *
 tadashi_fuse(__isl_take isl_schedule_node *node, int idx1, int idx2) {
-  // If you don't want to fuse all the children of a sequence, you
-  // first need to isolate those that you do want to fuse.  Take the
-  // filters of the children of the original sequence node, collect
-  // them in an isl_union_set_list, replacing the filters of the nodes
-  // you want to fuse by a single (union) filter.  Insert a new
-  // sequence node on top of the original sequence node.
-  isl_union_set_list *filters;
-  isl_multi_union_pw_aff *mupa;
-  struct _fuse_result_t result[2];
-  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
-
   assert(0 <= idx1 && idx1 < isl_schedule_node_n_children(node));
   assert(0 <= idx2 && idx2 < isl_schedule_node_n_children(node));
+  assert(idx1 < idx2);
 
   if (2 == isl_schedule_node_n_children(node))
     return tadashi_full_fuse(node);
   node = _fuse_insert_outer_shorter_sequence(node, idx1, idx2);
   node = isl_schedule_node_child(node, idx1);
   node = isl_schedule_node_first_child(node);
-  filters = isl_union_set_list_alloc(ctx, 2);
-  node = _fuse_get_filter_and_mupa(node, 0, &result[0], &filters);
-  node = _fuse_get_filter_and_mupa(node, 1, &result[1], &filters);
-  mupa = isl_multi_union_pw_aff_union_add(result[0].mupa, result[1].mupa);
-  node = isl_schedule_node_insert_sequence(node, filters);
-  node = isl_schedule_node_insert_partial_schedule(node, mupa);
+  node = tadashi_full_fuse(node);
   node = isl_schedule_node_parent(node);
   node = isl_schedule_node_parent(node);
   node = isl_schedule_node_sequence_splice_children(node);
@@ -374,6 +366,22 @@ tadashi_valid_full_split(__isl_keep isl_schedule_node *node) {
   return 1;
 }
 
+/* A sequence directly below a child of a sequence is spliced into the outer
+ * one. Not done for a set: its children must not get ordered by a sequence. */
+static __isl_give isl_schedule_node *
+_flatten_into_parent_sequence(__isl_take isl_schedule_node *node) {
+  if (isl_schedule_node_get_type(node) != isl_schedule_node_sequence)
+    return node;
+  if (isl_schedule_node_get_parent_type(node) != isl_schedule_node_filter)
+    return node;
+  node = isl_schedule_node_parent(node);
+  int pos = isl_schedule_node_get_child_position(node);
+  if (isl_schedule_node_get_parent_type(node) != isl_schedule_node_sequence)
+    return isl_schedule_node_first_child(node);
+  node = isl_schedule_node_parent(node);
+  return isl_schedule_node_sequence_splice_child(node, pos);
+}
+
 __isl_give isl_schedule_node *
 tadashi_full_split(__isl_take isl_schedule_node *node) {
   assert(tadashi_valid_full_split(node));
@@ -394,7 +402,7 @@ tadashi_full_split(__isl_take isl_schedule_node *node) {
     node = isl_schedule_node_parent(node);
   }
   isl_multi_union_pw_aff_free(mupa);
-  return node;
+  return _flatten_into_parent_sequence(node);
 }
 
 /**
@@ -462,6 +470,28 @@ tadashi_split(__isl_take isl_schedule_node *node, int split_idx) {
   node = isl_schedule_node_insert_sequence(node, filters);
 
   return node;
+}
+
+/**
+ * Swap two children of a sequence.
+ *
+ * @param node The sequence node
+ * @param idx1 Index of the first child
+ * @param idx2 Index of the second child
+ * @returns The sequence node with the two children swapped
+ *
+ * A sequence with the reordered filters is inserted above \p node. isl
+ * restricts each copy of the original sequence to the single child selected by
+ * the filter above it, i.e. the copies vanish.
+ */
+__isl_give isl_schedule_node *
+tadashi_swap(__isl_take isl_schedule_node *node, int idx1, int idx2) {
+  assert(isl_schedule_node_get_type(node) == isl_schedule_node_sequence);
+  isl_size num_children = isl_schedule_node_n_children(node);
+  assert(0 <= idx1 && idx1 < num_children && 0 <= idx2 && idx2 < num_children);
+  isl_union_set_list *filters = alloc_half_list(&node, 0, num_children);
+  filters = isl_union_set_list_swap(filters, idx1, idx2);
+  return isl_schedule_node_insert_sequence(node, filters);
 }
 
 isl_schedule_node *
@@ -622,11 +652,42 @@ tadashi_partial_shift_param(__isl_take isl_schedule_node *node, int pa_idx,
   return _tadashi_shift(node, _partial_pa_param, pa_idx, coeff, param_idx);
 }
 
+/**
+ * Skew a loop by the loop directly below it.
+ *
+ * @param node The band node, with a band node as its only child
+ * @param coeff Multiple of the child's schedule added to the schedule of \p
+ * node
+ * @returns Transformed schedule tree node
+ *
+ * Tile loops are scaled (they count iterations, not tiles), hence for tile
+ * loops `t1`, `t2` of sizes `s1`, `s2` the result is `s1 * t1 + coeff * s2 *
+ * t2`: \p coeff = 1 gives the wavefront `t1 + t2` only for square tiles.
+ */
+__isl_give isl_schedule_node *
+tadashi_skew(__isl_take isl_schedule_node *node, long coeff) {
+  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
+  isl_schedule_node *child = isl_schedule_node_get_child(node, 0);
+  isl_multi_union_pw_aff *shift, *mupa;
+  shift = isl_schedule_node_band_get_partial_schedule(child);
+  isl_schedule_node_free(child);
+  isl_val *multiple = isl_val_int_from_si(ctx, coeff);
+  shift = isl_multi_union_pw_aff_scale_val(shift, multiple);
+  shift = isl_multi_union_pw_aff_reset_tuple_id(shift, isl_dim_out);
+  mupa = isl_schedule_node_band_get_partial_schedule(node);
+  if (isl_multi_union_pw_aff_has_tuple_id(mupa, isl_dim_out)) {
+    isl_id *id = isl_multi_union_pw_aff_get_tuple_id(mupa, isl_dim_out);
+    shift = isl_multi_union_pw_aff_set_tuple_id(shift, isl_dim_out, id);
+  }
+  isl_multi_union_pw_aff_free(mupa);
+  return isl_schedule_node_band_shift(node, shift);
+}
+
 __isl_give isl_schedule_node *
 tadashi_set_parallel(__isl_take isl_schedule_node *node, int num_threads) {
   isl_ctx *ctx = isl_schedule_node_get_ctx(node);
   char pragma[LINE_MAX];
-  sprintf(pragma, "pragma_parallel_%d", num_threads);
+  snprintf(pragma, sizeof(pragma), "pragma_parallel_%d", num_threads);
   return isl_schedule_node_insert_mark(node, isl_id_read_from_str(ctx, pragma));
 }
 // sink & order?
@@ -635,4 +696,28 @@ __isl_give isl_schedule_node *
 tadashi_set_loop_opt(__isl_take isl_schedule_node *node, int pos, int opt) {
   return isl_schedule_node_band_member_set_ast_loop_type(
       node, pos, (enum isl_ast_loop_type)opt);
+}
+
+/**
+ * Unroll-and-jam: unroll \p factor iterations of a loop into the body
+ * of the loop below it.
+ *
+ * The loop is tiled with \p factor and its point loop is moved below
+ * the next loop.  The point loop is marked: the code generator unrolls
+ * it in the full tiles (see `codegen.c`), so the schedule tree has no
+ * AST build option which would prevent further transformations.
+ *
+ * @param node Band node above a band node
+ * @param factor Number of unrolled iterations
+ * @returns The tile loop (at the position of \p node)
+ */
+__isl_give isl_schedule_node *
+tadashi_unroll_and_jam(__isl_take isl_schedule_node *node, int factor) {
+  char mark[LABEL_BUFFER_SIZE];
+  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
+  snprintf(mark, sizeof(mark), "unroll_and_jam_%d", factor);
+  node = tadashi_tile_1d(node, factor);
+  node = tadashi_interchange(isl_schedule_node_first_child(node));
+  node = isl_schedule_node_insert_mark(node, isl_id_alloc(ctx, mark, NULL));
+  return isl_schedule_node_ancestor(node, 2);
 }

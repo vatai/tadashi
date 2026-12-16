@@ -1,4 +1,3 @@
-#include <cassert>
 #include <cstring>
 #include <iostream>
 #include <isl/map_type.h>
@@ -817,71 +816,110 @@ _check_legality(__isl_keep isl_schedule_node *node,
   return retval;
 }
 
-static bool
-_check_legality_parallel(__isl_keep isl_schedule_node *node,
-                         __isl_keep isl_union_map *dep) {
-  isl_union_map *map;
-  isl_union_map *domain, *cmp;
-  isl_union_set *delta, *zeros;
-  isl_bool empty_dep = isl_union_map_is_empty(dep);
-  assert(empty_dep != isl_bool_error);
-  if (empty_dep == isl_bool_true)
-    return true;
-  node = isl_schedule_node_copy(node);
-  node = isl_schedule_node_first_child(node);
-  assert(isl_schedule_node_get_type(node) == isl_schedule_node_band);
-  map = isl_schedule_node_band_get_partial_schedule_union_map(node);
-  node = isl_schedule_node_free(node);
-
-  dep = isl_union_map_copy(dep);
-  domain = isl_union_map_apply_domain(dep, isl_union_map_copy(map));
-  domain = isl_union_map_apply_range(domain, map);
-  delta = isl_union_map_deltas(domain);
-  isl_bool empty_delta = isl_union_set_is_empty(delta);
-  assert(empty_delta != isl_bool_error);
-  if (empty_delta == isl_bool_true) {
-    isl_union_set_free(delta);
-    return true;
-  }
-  zeros = _get_zeros_on_union_set(isl_union_set_copy(delta));
-  cmp = isl_union_set_lex_lt_union_set(isl_union_set_copy(delta),
-                                       isl_union_set_copy(zeros));
-  isl_bool lt_empty = isl_union_map_is_empty(cmp);
-  assert(lt_empty != isl_bool_error);
-  isl_union_map_free(cmp);
-  cmp = isl_union_set_lex_gt_union_set(delta, zeros);
-  isl_bool gt_empty = isl_union_map_is_empty(cmp);
-  assert(gt_empty != isl_bool_error);
-  isl_union_map_free(cmp);
-  return lt_empty == isl_bool_true && gt_empty == isl_bool_true;
+/* Differences in schedule time, at "band" and all the bands above it, between
+ * the two ends of each dependence in "dep". */
+static __isl_give isl_union_set *
+_deltas_at_band(__isl_keep isl_schedule_node *band,
+                __isl_keep isl_union_map *dep) {
+  isl_union_map *map = isl_union_map_flat_range_product(
+      isl_schedule_node_get_prefix_schedule_union_map(band),
+      isl_schedule_node_band_get_partial_schedule_union_map(band));
+  isl_union_map *scheduled = isl_union_map_apply_domain(
+      isl_union_map_copy(dep), isl_union_map_copy(map));
+  return isl_union_map_deltas(isl_union_map_apply_range(scheduled, map));
 }
 
+/* The dependences which have a zero distance on the first "depth" dimensions
+ * are the ones not carried by the loops outside of the band. */
+static __isl_give isl_set *
+_not_carried_by_outer_loops(__isl_take isl_set *delta, isl_size depth) {
+  for (isl_size pos = 0; pos < depth; pos++)
+    delta = isl_set_fix_si(delta, isl_dim_set, pos, 0);
+  return delta;
+}
+
+/* Whether all the dependence distances in "deltas" which are not carried by
+ * the "depth" outer loops are zero. */
+static isl_bool
+_inner_deltas_are_zero(__isl_take isl_union_set *deltas, isl_size depth) {
+  isl_set *delta = isl_set_from_union_set(deltas);
+  delta = _not_carried_by_outer_loops(delta, depth);
+  isl_multi_aff *zero = isl_multi_aff_zero(isl_set_get_space(delta));
+  isl_set *zeros = isl_set_from_multi_aff(zero);
+  isl_bool are_zero = isl_set_is_subset(delta, zeros);
+  isl_set_free(delta);
+  isl_set_free(zeros);
+  return are_zero;
+}
+
+static isl_bool
+_band_carries_no_dep(__isl_keep isl_schedule_node *band,
+                     __isl_keep isl_union_map *dep) {
+  // A scop built from Polly's jscop has no dependences (nullptr).
+  if (!dep)
+    return isl_bool_true;
+  isl_bool no_dep = isl_union_map_is_empty(dep);
+  if (no_dep != isl_bool_false)
+    return no_dep;
+  isl_union_set *deltas = _deltas_at_band(band, dep);
+  no_dep = isl_union_set_is_empty(deltas);
+  if (no_dep != isl_bool_false) {
+    isl_union_set_free(deltas);
+    return no_dep;
+  }
+  isl_size depth = isl_schedule_node_get_schedule_depth(band);
+  return _inner_deltas_are_zero(deltas, depth);
+}
+
+static bool
+_is_pragma_mark(__isl_keep isl_schedule_node *node) {
+  if (isl_schedule_node_get_type(node) != isl_schedule_node_mark)
+    return false;
+  isl_id *id = isl_schedule_node_mark_get_id(node);
+  bool is_pragma = 0 == strncmp("pragma_", isl_id_get_name(id), 7);
+  isl_id_free(id);
+  return is_pragma;
+}
+
+/* The node a (possibly stacked) mark applies to. */
+static __isl_give isl_schedule_node *
+_marked_node(__isl_keep isl_schedule_node *mark) {
+  isl_schedule_node *node = isl_schedule_node_get_child(mark, 0);
+  while (isl_schedule_node_get_type(node) == isl_schedule_node_mark)
+    node = isl_schedule_node_child(node, 0);
+  return node;
+}
+
+/* Every pragma (parallel or vector) promises the compiler that the iterations
+ * of the marked loop are independent. A pragma which lost its loop (e.g. a
+ * split moved a sequence between the mark and the band) is illegal, because
+ * the generated code would silently lack it. */
+static isl_bool
+_pragma_is_legal(__isl_keep isl_schedule_node *node, void *user) {
+  ccScop *scop = (ccScop *)user;
+  if (not _is_pragma_mark(node))
+    return isl_bool_true;
+  isl_schedule_node *band = _marked_node(node);
+  isl_bool legal =
+      isl_bool_ok(isl_schedule_node_get_type(band) == isl_schedule_node_band);
+  for (isl_union_map *dep : {scop->dep_flow, scop->war, scop->waw})
+    if (legal == isl_bool_true)
+      legal = _band_carries_no_dep(band, dep);
+  isl_schedule_node_free(band);
+  return legal;
+}
+
+/* A transformation may invalidate a pragma set earlier, anywhere in the tree,
+ * hence all of them are checked every time. */
 bool
 ccScop::check_legality() {
-  isl_schedule_node_type current_node_type;
-  current_node_type = isl_schedule_node_get_type(this->current_node);
-  bool is_parallel = false;
-  if (current_node_type == isl_schedule_node_mark) {
-    isl_id *id = isl_schedule_node_mark_get_id(this->current_node);
-    const char *name = isl_id_get_name(id);
-    if (0 == strncmp("pragma_parallel_", name, 16))
-      is_parallel = true;
-    isl_id_free(id);
-  }
-  if (is_parallel) {
-    if (not _check_legality_parallel(this->current_node, this->dep_flow))
+  for (isl_union_map *dep : {this->dep_flow, this->war, this->waw})
+    if (_check_legality(this->current_node, dep) != isl_bool_true)
       return false;
-    if (not _check_legality_parallel(this->current_node, this->war))
-      return false;
-    if (not _check_legality_parallel(this->current_node, this->waw))
-      return false;
-  } else {
-    if (_check_legality(this->current_node, this->dep_flow) != isl_bool_true)
-      return false;
-    if (_check_legality(this->current_node, this->war) != isl_bool_true)
-      return false;
-    if (_check_legality(this->current_node, this->waw) != isl_bool_true)
-      return false;
-  }
-  return true;
+  isl_schedule_node *root = isl_schedule_node_copy(this->current_node);
+  root = isl_schedule_node_root(root);
+  isl_bool legal =
+      isl_schedule_node_every_descendant(root, _pragma_is_legal, this);
+  isl_schedule_node_free(root);
+  return legal == isl_bool_true;
 }

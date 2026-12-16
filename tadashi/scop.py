@@ -345,19 +345,19 @@ class Tile3DInfo(TransformInfo):
         ]
 
 
+def _is_band_above_band(node: Node) -> bool:
+    if node.node_type != NodeType.BAND:
+        return False
+    if len(node.children) != 1:
+        return False
+    return node.children[0].node_type == NodeType.BAND
+
+
 @register
 class InterchangeInfo(TransformInfo):
     @classmethod
     def valid(cls, node: Node) -> bool:
-        if node.node_type != NodeType.BAND:
-            return False
-        if len(node.children) != 1:
-            return False
-        if node.children[0].node_type != NodeType.BAND:
-            return False
-        if not cls._has_args(node):
-            return False
-        return True
+        return _is_band_above_band(node) and cls._has_args(node)
 
 
 @register
@@ -366,7 +366,8 @@ class FullFuseInfo(TransformInfo):
     def valid(cls, node: Node) -> bool:
         if node.node_type != NodeType.SEQUENCE and node.node_type != NodeType.SET:
             return False
-        if any(ch.children[0].node_type != NodeType.BAND for ch in node.children):
+        children = range(len(node.children))
+        if not any(FuseInfo._child_starts_with_band(node, idx) for idx in children):
             return False
         if not cls._has_args(node):
             return False
@@ -398,11 +399,11 @@ class FuseInfo(TransformInfo):
 
     @staticmethod
     def valid_args(node: Node, loop_idx1: int, loop_idx2: int):
-        if not FuseInfo._child_starts_with_band(node, loop_idx1):
+        """A child without a loop runs in iteration 0 of the other one."""
+        indices = [loop_idx1, loop_idx2]
+        if not 0 <= loop_idx1 < loop_idx2 < len(node.children):
             return False
-        if not FuseInfo._child_starts_with_band(node, loop_idx2):
-            return False
-        return True
+        return any(FuseInfo._child_starts_with_band(node, idx) for idx in indices)
 
     @staticmethod
     def available_args(node: Node):
@@ -457,6 +458,27 @@ class SplitInfo(TransformInfo):
     def available_args(node: Node) -> list:
         nc = len(node.children)
         return [LowerUpperBound(lower=1, upper=nc - 1)]
+
+
+@register
+class SwapInfo(TransformInfo):
+    arg_help = ["Index of the first child to swap", "Index of the second one"]
+
+    @classmethod
+    def valid(cls, node: Node) -> bool:
+        # The children of a `SET` are unordered: swapping them does nothing.
+        if node.node_type != NodeType.SEQUENCE:
+            return False
+        return len(node.children) >= 2 and cls._has_args(node)
+
+    @staticmethod
+    def valid_args(node: Node, idx1: int, idx2: int) -> bool:
+        return 0 <= idx1 < idx2 < len(node.children)
+
+    @staticmethod
+    def available_args(node: Node) -> list:
+        nc = len(node.children)
+        return [[idx1, idx2] for idx2 in range(nc) for idx1 in range(idx2)]
 
 
 # Ignore ScaleInfo. It is not yet implemented.
@@ -614,6 +636,40 @@ class PartialShiftParamInfo(TransformInfo):
             for param_idx in range(len(ls["params"])):
                 args.append([stmt_idx, param_idx])
         return [args, LowerUpperBound()]
+
+
+@register
+class SkewInfo(TransformInfo):
+    arg_help = ["Multiple of the loop below which is added to this loop"]
+
+    @classmethod
+    def valid(cls, node: Node) -> bool:
+        return _is_band_above_band(node) and cls._has_args(node)
+
+    @staticmethod
+    def valid_args(node: Node, coeff: int) -> bool:
+        return coeff != 0
+
+    @staticmethod
+    def available_args(node: Node) -> list:
+        return [LowerUpperBound()]
+
+
+@register
+class UnrollAndJamInfo(TransformInfo):
+    arg_help = ["Number of iterations unrolled into the loop below"]
+
+    @classmethod
+    def valid(cls, node: Node) -> bool:
+        return _is_band_above_band(node) and cls._has_args(node)
+
+    @staticmethod
+    def valid_args(node: Node, factor: int) -> bool:
+        return factor > 1
+
+    @staticmethod
+    def available_args(node: Node) -> list:
+        return [LowerUpperBound(lower=2, upper=None)]
 
 
 @register

@@ -19,6 +19,7 @@ class TrEnum(StrEnum):
     FUSE = auto()
     FULL_SPLIT = auto()
     SPLIT = auto()
+    SWAP = auto()
     SCALE = auto()
     FULL_SHIFT_VAL = auto()
     PARTIAL_SHIFT_VAL = auto()
@@ -26,6 +27,8 @@ class TrEnum(StrEnum):
     PARTIAL_SHIFT_VAR = auto()
     FULL_SHIFT_PARAM = auto()
     PARTIAL_SHIFT_PARAM = auto()
+    SKEW = auto()
+    UNROLL_AND_JAM = auto()
     SET_PARALLEL = auto()
     SET_LOOP_OPT = auto()
 

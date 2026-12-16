@@ -3,6 +3,7 @@
 
 #include <utility>
 
+#include <isl/schedule_node.h>
 #include <isl/union_map.h>
 #include <isl/union_set.h>
 #include <pet.h>
@@ -32,8 +33,12 @@ private:
   void _pet_eliminate_dead_code();
 
 private:
-  isl_schedule *schedule;     // 1.
-  isl_union_map *dep_flow;    // 2.
+  isl_schedule *schedule; // 1.
+
+public:
+  isl_union_map *dep_flow; // 2.
+
+private:
   isl_union_set *domain;      // 3.
   isl_union_set *call;        // 4.
   isl_union_map *may_writes;  // 5.
@@ -48,10 +53,8 @@ public:
   bool current_legal;              // 12.
   bool tmp_legal;                  // 13.
   int modified;                    // 14.
-
-private:
-  isl_union_map *war; // 15.
-  isl_union_map *waw; // 16.
+  isl_union_map *war;              // 15.
+  isl_union_map *waw;              // 16.
 };
 
 #endif

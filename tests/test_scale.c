@@ -12,12 +12,14 @@
 ///           A[_tadashi_0][_tadashi_1 / 2] = ((A[_tadashi_0][_tadashi_1 / 2] + A[_tadashi_0 - 1][_tadashi_1 / 2]) + (_tadashi_2));
 ///       for(int _tadashi_1 = 5 * _tadashi_0; _tadashi_1 < 2 * N + 5 * _tadashi_0 - 1; _tadashi_1 += 1)
 ///         {
-///           if ((_tadashi_0 + _tadashi_1) % 2 == 0)
+///           if ((_tadashi_0 + _tadashi_1) % 2 == 0) {
 ///             for(int _tadashi_2 = 0; _tadashi_2 < N; _tadashi_2 += 1)
 ///               A[_tadashi_0][(-5 * _tadashi_0 + _tadashi_1) / 2] = (A[_tadashi_0][(-5 * _tadashi_0 + _tadashi_1) / 2] + (A[_tadashi_0 - 1][(-5 * _tadashi_0 + _tadashi_1) / 2] * (_tadashi_2)));
-///           if (2 * N >= _tadashi_1 + 2 && _tadashi_1 % 2 == 0)
+///           }
+///           if (2 * N >= _tadashi_1 + 2 && _tadashi_1 % 2 == 0) {
 ///             for(int _tadashi_2 = 0; _tadashi_2 < N; _tadashi_2 += 1)
 ///               A[_tadashi_0][_tadashi_1 / 2] = ((A[_tadashi_0][_tadashi_1 / 2] + A[_tadashi_0 - 1][_tadashi_1 / 2]) + (_tadashi_2));
+///           }
 ///         }
 ///     }
 /// #pragma endscop

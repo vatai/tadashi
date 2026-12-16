@@ -9,7 +9,7 @@
 ///   double third;
 ///   {
 ///     third = (1. / 3.);
-///     if (N >= 4)
+///     if (N >= 4) {
 ///       for(int _tadashi_0 = 0; _tadashi_0 < T; _tadashi_0 += 1)
 ///         {
 ///           b[2] = (third * ((a[1] + a[2]) + a[3]));
@@ -20,6 +20,7 @@
 ///             }
 ///           a[N - 2] = b[N - 2];
 ///         }
+///     }
 ///   }
 /// #pragma endscop
 /// }
