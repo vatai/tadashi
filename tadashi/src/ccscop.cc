@@ -894,8 +894,8 @@ _marked_node(__isl_keep isl_schedule_node *mark) {
  * of the marked loop are independent. A pragma which lost its loop (e.g. a
  * split moved a sequence between the mark and the band) is illegal, because
  * the generated code would silently lack it. */
-isl_bool
-ccScop::_pragma_is_legal(__isl_keep isl_schedule_node *node, void *user) {
+static isl_bool
+_pragma_is_legal(__isl_keep isl_schedule_node *node, void *user) {
   ccScop *scop = (ccScop *)user;
   if (not _is_pragma_mark(node))
     return isl_bool_true;
@@ -919,7 +919,7 @@ ccScop::check_legality() {
   isl_schedule_node *root = isl_schedule_node_copy(this->current_node);
   root = isl_schedule_node_root(root);
   isl_bool legal =
-      isl_schedule_node_every_descendant(root, ccScop::_pragma_is_legal, this);
+      isl_schedule_node_every_descendant(root, _pragma_is_legal, this);
   isl_schedule_node_free(root);
   return legal == isl_bool_true;
 }
