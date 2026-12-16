@@ -47,7 +47,6 @@
  */
 
 #include <limits.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -457,28 +456,25 @@ has_prefix(const char *str, const char *prefix) {
   return !strncmp(str, prefix, strlen(prefix));
 }
 
-struct band_pragma {
-  char iterator[ITERATOR_NAME_SIZE];
-  const char *name;
-};
-
 /* isl_ast_node_map_descendant_bottom_up callback: annotate the `for`
  * loops of the iterator of a marked band with the name of the mark.
+ * "user" is the id of the mark, whose user pointer is that iterator
+ * (see store_pragma_iterator).
  */
 static __isl_give isl_ast_node *
 annotate_band_loop(__isl_take isl_ast_node *node, void *user) {
-  struct band_pragma *pragma = user;
+  isl_id *mark_id = user;
   if (isl_ast_node_get_type(node) != isl_ast_node_for)
     return node;
   isl_ast_expr *iterator = isl_ast_node_for_get_iterator(node);
   isl_id *id = isl_ast_expr_id_get_id(iterator);
-  int is_band_loop = !strcmp(isl_id_get_name(id), pragma->iterator);
+  int is_band_loop = id == isl_id_get_user(mark_id);
   isl_id_free(id);
   isl_ast_expr_free(iterator);
   if (!is_band_loop)
     return node;
   isl_ctx *ctx = isl_ast_node_get_ctx(node);
-  isl_id *annotation = isl_id_alloc(ctx, pragma->name, NULL);
+  isl_id *annotation = isl_id_alloc(ctx, isl_id_get_name(mark_id), NULL);
   return isl_ast_node_set_annotation(node, annotation);
 }
 
@@ -489,23 +485,20 @@ annotate_band_loop(__isl_take isl_ast_node *node, void *user) {
  * The AST generator may put these loops inside `if`s and blocks, may
  * generate several of them, and generates none if the band has a
  * single iteration: the loops are identified by their iterator, which
- * is the one at the schedule depth of the mark (see store_pragma_depth).
+ * is stored in the id of the mark (see store_pragma_iterator).
  */
 __isl_give isl_ast_node *
 after_mark(__isl_take isl_ast_node *mark_node, __isl_keep isl_ast_build *build,
            void *user) {
   isl_id *mark_id = isl_ast_node_mark_get_id(mark_node);
-  struct band_pragma pragma = {.name = isl_id_get_name(mark_id)};
-  if (!has_prefix(pragma.name, PRAGMA_MARK_PREFIX)) {
+  if (!has_prefix(isl_id_get_name(mark_id), PRAGMA_MARK_PREFIX)) {
     isl_id_free(mark_id);
     return mark_node;
   }
-  snprintf(pragma.iterator, sizeof(pragma.iterator), ITERATOR_FMT,
-           (size_t)isl_id_get_user(mark_id));
   isl_ast_node *band_node = isl_ast_node_mark_get_node(mark_node);
   isl_ast_node_free(mark_node);
   band_node = isl_ast_node_map_descendant_bottom_up(
-      band_node, annotate_band_loop, &pragma);
+      band_node, annotate_band_loop, mark_id);
   isl_id_free(mark_id);
   return band_node;
 }
@@ -574,23 +567,50 @@ is_mark(__isl_keep isl_schedule_node *node, const char *prefix) {
   return is_prefixed;
 }
 
+/* The iterator of the loops at schedule depth "depth", NULL if there
+ * is none (a mark below the innermost band).
+ */
+static __isl_give isl_id *
+iterator_at(__isl_keep isl_id_list *iterators, isl_size depth) {
+  if (depth >= isl_id_list_n_id(iterators))
+    return NULL;
+  return isl_id_list_get_at(iterators, depth);
+}
+
+static void
+free_iterator(void *user) {
+  isl_id_free(user);
+}
+
+/* An id with the name of "mark_id" which owns "iterator" as its user. */
+static __isl_give isl_id *
+mark_id_with_iterator(__isl_keep isl_id *mark_id, __isl_take isl_id *iterator) {
+  isl_ctx *ctx = isl_id_get_ctx(mark_id);
+  isl_id *id = isl_id_alloc(ctx, isl_id_get_name(mark_id), iterator);
+  // isl returns the same id for the same name and user: it already owns one.
+  if (isl_id_get_free_user(id))
+    isl_id_free(iterator);
+  return isl_id_set_free_user(id, free_iterator);
+}
+
 /* isl_schedule_map_schedule_node_bottom_up callback: store the
- * schedule depth of a `pragma` mark in its id.
+ * iterator of the loops of the band below a `pragma` mark in its id.
  *
- * The AST build can not tell this depth: its schedule space lacks the
- * dimensions of the outer loops with a single iteration.
+ * The AST build can not tell this iterator: its schedule space lacks
+ * the dimensions of the outer loops with a single iteration.
  */
 static __isl_give isl_schedule_node *
-store_pragma_depth(__isl_take isl_schedule_node *node, void *user) {
+store_pragma_iterator(__isl_take isl_schedule_node *node, void *user) {
+  isl_id_list *iterators = user;
   if (!is_mark(node, PRAGMA_MARK_PREFIX))
     return node;
   isl_id *id = isl_schedule_node_mark_get_id(node);
-  intptr_t depth = isl_schedule_node_get_schedule_depth(node);
-  isl_ctx *ctx = isl_schedule_node_get_ctx(node);
-  isl_id *with_depth = isl_id_alloc(ctx, isl_id_get_name(id), (void *)depth);
+  isl_size depth = isl_schedule_node_get_schedule_depth(node);
+  isl_id *iterator = iterator_at(iterators, depth);
+  isl_id *with_iterator = mark_id_with_iterator(id, iterator);
   isl_id_free(id);
   node = isl_schedule_node_delete(node);
-  return isl_schedule_node_insert_mark(node, with_depth);
+  return isl_schedule_node_insert_mark(node, with_iterator);
 }
 
 /* Is innermost the last of num_loops directly nested bands with a
@@ -674,13 +694,14 @@ apply_unroll_and_jam(__isl_take isl_schedule_node *node, void *user) {
 }
 
 /* Turn the marks of the schedule tree into what the AST generator
- * needs.  The pragma depths are stored first, because isl does not
+ * needs.  The pragma iterators are stored first, because isl does not
  * modify the tree above an isolated band.
  */
 static __isl_give isl_schedule *
-prepare_marks(__isl_take isl_schedule *schedule) {
-  schedule = isl_schedule_map_schedule_node_bottom_up(schedule,
-                                                      store_pragma_depth, NULL);
+prepare_marks(__isl_take isl_schedule *schedule,
+              __isl_keep isl_id_list *iterators) {
+  schedule = isl_schedule_map_schedule_node_bottom_up(
+      schedule, store_pragma_iterator, iterators);
   return isl_schedule_map_schedule_node_bottom_up(schedule,
                                                   apply_unroll_and_jam, NULL);
 }
@@ -738,8 +759,8 @@ codegen(__isl_take isl_printer *p, __isl_keep struct pet_scop *scop,
   build = isl_ast_build_alloc(ctx);
   build = isl_ast_build_set_at_each_domain(build, at_domain, id2stmt);
   build = isl_ast_build_set_after_each_mark(build, after_mark, NULL);
-  schedule = prepare_marks(schedule);
   isl_id_list *iterators = iterator_names(schedule);
+  schedule = prepare_marks(schedule, iterators);
   build = isl_ast_build_set_iterators(build, iterators);
   node = isl_ast_build_node_from_schedule(build, schedule);
   print_options = isl_ast_print_options_alloc(ctx);
