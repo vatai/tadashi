@@ -405,6 +405,15 @@ get_num_threads_from_pragma_parallel(__isl_take isl_id *id) {
 }
 
 static __isl_give isl_printer *
+print_iterator_declaration(__isl_take isl_printer *p,
+                           __isl_keep isl_ast_expr *iter) {
+  isl_ctx *ctx = isl_printer_get_ctx(p);
+  p = isl_printer_print_str(p, isl_options_get_ast_iterator_type(ctx));
+  p = isl_printer_print_str(p, " ");
+  return isl_printer_print_ast_expr(p, iter);
+}
+
+static __isl_give isl_printer *
 print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
           __isl_keep isl_ast_node *for_node, void *user) {
   isl_ast_expr *iter = isl_ast_node_for_get_iterator(for_node);
@@ -428,8 +437,8 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
 
   p = isl_printer_start_line(p);
   p = isl_printer_indent(p, INDENT_STEP);
-  p = isl_printer_print_str(p, "for(int ");
-  p = isl_printer_print_ast_expr(p, iter);
+  p = isl_printer_print_str(p, "for(");
+  p = print_iterator_declaration(p, iter);
   p = isl_printer_print_str(p, " = ");
   p = isl_printer_print_ast_expr(p, init);
   p = isl_printer_print_str(p, "; ");
