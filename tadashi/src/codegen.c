@@ -56,6 +56,7 @@
 #include <isl/id.h>
 #include <isl/id_to_id.h>
 #include <isl/map.h>
+#include <isl/options.h>
 #include <isl/printer.h>
 #include <isl/schedule.h>
 #include <isl/schedule_node.h>
@@ -399,24 +400,6 @@ get_num_threads_from_pragma_parallel(__isl_take isl_id *id) {
   return rv == 1 ? num_threads : failure;
 }
 
-/* Print the body of a loop.  An `if ... else` is put in braces: without
- * them, compilers warn (-Wdangling-else) if the loop is the only
- * statement of an `if` without braces.
- */
-static __isl_give isl_printer *
-print_for_body(__isl_take isl_printer *p,
-               __isl_take isl_ast_print_options *options,
-               __isl_keep isl_ast_node *body) {
-  int needs_braces = isl_ast_node_get_type(body) == isl_ast_node_if &&
-                     isl_ast_node_if_has_else_node(body) == isl_bool_true;
-  if (needs_braces)
-    p = print_str_on_line(p, "{");
-  p = isl_ast_node_print(body, p, options);
-  if (needs_braces)
-    p = print_str_on_line(p, "}");
-  return p;
-}
-
 static __isl_give isl_printer *
 print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
           __isl_keep isl_ast_node *for_node, void *user) {
@@ -453,7 +436,7 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   p = isl_printer_print_ast_expr(p, inc);
   p = isl_printer_print_str(p, ")");
   p = isl_printer_end_line(p);
-  p = print_for_body(p, options, body);
+  p = isl_ast_node_print(body, p, options);
   p = isl_printer_indent(p, -2);
 
   isl_ast_expr_free(iter);
@@ -740,6 +723,7 @@ codegen(__isl_take isl_printer *p, __isl_keep struct pet_scop *scop,
   isl_ast_print_options *print_options;
   isl_id_to_id *id2stmt;
   isl_ctx *ctx = isl_printer_get_ctx(p);
+  isl_options_set_ast_always_print_block(ctx, 1);
   id2stmt = set_up_id2stmt(scop);
   build = isl_ast_build_alloc(ctx);
   build = isl_ast_build_set_at_each_domain(build, at_domain, id2stmt);
