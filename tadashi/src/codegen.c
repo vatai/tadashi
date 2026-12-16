@@ -69,6 +69,11 @@
 
 #include "codegen.h"
 
+#define INDENT_STEP 2
+#define ITERATOR_FMT "_tadashi_%zu"
+#define ITERATOR_NAME_SIZE 32
+#define PRAGMA_MARK_PREFIX "pragma"
+
 /* Call "fn" on each declared array in "scop" that has an exposed field
  * equal to "exposed".
  */
@@ -163,7 +168,7 @@ print_declarations(__isl_take isl_printer *p, __isl_keep isl_ast_build *build,
 
   if (*indent) {
     p = print_str_on_line(p, "{");
-    p = isl_printer_indent(p, 2);
+    p = isl_printer_indent(p, INDENT_STEP);
 
     foreach_declared_array(scop, 0, &print_array, &data);
   }
@@ -177,7 +182,7 @@ print_declarations(__isl_take isl_printer *p, __isl_keep isl_ast_build *build,
 static __isl_give isl_printer *
 print_end_declarations(__isl_take isl_printer *p, int indent) {
   if (indent) {
-    p = isl_printer_indent(p, -2);
+    p = isl_printer_indent(p, -INDENT_STEP);
     p = print_str_on_line(p, "}");
   }
 
@@ -423,7 +428,7 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   }
 
   p = isl_printer_start_line(p);
-  p = isl_printer_indent(p, 2);
+  p = isl_printer_indent(p, INDENT_STEP);
   p = isl_printer_print_str(p, "for(int ");
   p = isl_printer_print_ast_expr(p, iter);
   p = isl_printer_print_str(p, " = ");
@@ -437,7 +442,7 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   p = isl_printer_print_str(p, ")");
   p = isl_printer_end_line(p);
   p = isl_ast_node_print(body, p, options);
-  p = isl_printer_indent(p, -2);
+  p = isl_printer_indent(p, -INDENT_STEP);
 
   isl_ast_expr_free(iter);
   isl_ast_expr_free(init);
@@ -447,8 +452,13 @@ print_for(__isl_take isl_printer *p, __isl_take isl_ast_print_options *options,
   return p;
 }
 
+static int
+has_prefix(const char *str, const char *prefix) {
+  return !strncmp(str, prefix, strlen(prefix));
+}
+
 struct band_pragma {
-  char iterator[32];
+  char iterator[ITERATOR_NAME_SIZE];
   const char *name;
 };
 
@@ -486,12 +496,12 @@ after_mark(__isl_take isl_ast_node *mark_node, __isl_keep isl_ast_build *build,
            void *user) {
   isl_id *mark_id = isl_ast_node_mark_get_id(mark_node);
   struct band_pragma pragma = {.name = isl_id_get_name(mark_id)};
-  if (strncmp(pragma.name, "pragma", 6)) {
+  if (!has_prefix(pragma.name, PRAGMA_MARK_PREFIX)) {
     isl_id_free(mark_id);
     return mark_node;
   }
-  snprintf(pragma.iterator, sizeof(pragma.iterator), "_tadashi_%d",
-           (int)(intptr_t)isl_id_get_user(mark_id));
+  snprintf(pragma.iterator, sizeof(pragma.iterator), ITERATOR_FMT,
+           (size_t)isl_id_get_user(mark_id));
   isl_ast_node *band_node = isl_ast_node_mark_get_node(mark_node);
   isl_ast_node_free(mark_node);
   band_node = isl_ast_node_map_descendant_bottom_up(
@@ -559,9 +569,9 @@ is_mark(__isl_keep isl_schedule_node *node, const char *prefix) {
   if (isl_schedule_node_get_type(node) != isl_schedule_node_mark)
     return 0;
   isl_id *id = isl_schedule_node_mark_get_id(node);
-  int has_prefix = !strncmp(isl_id_get_name(id), prefix, strlen(prefix));
+  int is_prefixed = has_prefix(isl_id_get_name(id), prefix);
   isl_id_free(id);
-  return has_prefix;
+  return is_prefixed;
 }
 
 /* isl_schedule_map_schedule_node_bottom_up callback: store the
@@ -572,7 +582,7 @@ is_mark(__isl_keep isl_schedule_node *node, const char *prefix) {
  */
 static __isl_give isl_schedule_node *
 store_pragma_depth(__isl_take isl_schedule_node *node, void *user) {
-  if (!is_mark(node, "pragma"))
+  if (!is_mark(node, PRAGMA_MARK_PREFIX))
     return node;
   isl_id *id = isl_schedule_node_mark_get_id(node);
   intptr_t depth = isl_schedule_node_get_schedule_depth(node);
@@ -705,8 +715,8 @@ iterator_names(__isl_keep isl_schedule *schedule) {
   size_t num_iterators = _schedule_num_iterators(schedule);
   isl_id_list *iterators = isl_id_list_alloc(ctx, num_iterators);
   for (size_t i = 0; i < num_iterators; i++) {
-    char buffer[32];
-    snprintf(buffer, sizeof(buffer), "_tadashi_%zu", i);
+    char buffer[ITERATOR_NAME_SIZE];
+    snprintf(buffer, sizeof(buffer), ITERATOR_FMT, i);
     isl_id *id = isl_id_alloc(ctx, buffer, NULL);
     iterators = isl_id_list_add(iterators, id);
   }
@@ -742,12 +752,12 @@ codegen(__isl_take isl_printer *p, __isl_keep struct pet_scop *scop,
   p = isl_printer_set_indent_prefix(p, "");
 
   p = print_str_on_line(p, "#pragma scop");
-  p = isl_printer_indent(p, 2);
+  p = isl_printer_indent(p, INDENT_STEP);
   p = print_declarations(p, build, scop, &indent);
   p = print_macros(p, node);
   p = isl_ast_node_print(node, p, print_options);
   p = print_end_declarations(p, indent);
-  p = isl_printer_indent(p, -2);
+  p = isl_printer_indent(p, -INDENT_STEP);
   p = print_str_on_line(p, "#pragma endscop");
   isl_ast_node_free(node);
   isl_ast_build_free(build);
