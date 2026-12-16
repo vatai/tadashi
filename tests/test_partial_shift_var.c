@@ -13,9 +13,10 @@
 ///         {
 ///           for(int _tadashi_2 = 0; _tadashi_2 < N; _tadashi_2 += 1)
 ///             A[_tadashi_0][-42 * _tadashi_0 + _tadashi_1] = (A[_tadashi_0][-42 * _tadashi_0 + _tadashi_1] + (A[_tadashi_0 - 1][-42 * _tadashi_0 + _tadashi_1] * (_tadashi_2)));
-///           if (N >= _tadashi_1 + 1)
+///           if (N >= _tadashi_1 + 1) {
 ///             for(int _tadashi_2 = 0; _tadashi_2 < N; _tadashi_2 += 1)
 ///               A[_tadashi_0][_tadashi_1] = ((A[_tadashi_0][_tadashi_1] + A[_tadashi_0 - 1][_tadashi_1]) + (_tadashi_2));
+///           }
 ///         }
 ///     }
 /// #pragma endscop
