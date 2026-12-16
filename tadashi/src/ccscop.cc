@@ -1,4 +1,3 @@
-#include <cassert>
 #include <cstring>
 #include <iostream>
 #include <isl/map_type.h>
@@ -839,27 +838,37 @@ _not_carried_by_outer_loops(__isl_take isl_set *delta, isl_size depth) {
   return delta;
 }
 
-static bool
-_band_carries_no_dep(__isl_keep isl_schedule_node *band,
-                     __isl_keep isl_union_map *dep) {
-  // A scop built from Polly's jscop has no dependences (nullptr).
-  if (!dep || isl_union_map_is_empty(dep) != isl_bool_false)
-    return true;
-  isl_union_set *deltas = _deltas_at_band(band, dep);
-  if (isl_union_set_is_empty(deltas) == isl_bool_true) {
-    isl_union_set_free(deltas);
-    return true;
-  }
-  isl_size depth = isl_schedule_node_get_schedule_depth(band);
+/* Whether all the dependence distances in "deltas" which are not carried by
+ * the "depth" outer loops are zero. */
+static isl_bool
+_inner_deltas_are_zero(__isl_take isl_union_set *deltas, isl_size depth) {
   isl_set *delta = isl_set_from_union_set(deltas);
   delta = _not_carried_by_outer_loops(delta, depth);
   isl_multi_aff *zero = isl_multi_aff_zero(isl_set_get_space(delta));
   isl_set *zeros = isl_set_from_multi_aff(zero);
-  isl_bool no_dep = isl_set_is_subset(delta, zeros);
+  isl_bool are_zero = isl_set_is_subset(delta, zeros);
   isl_set_free(delta);
   isl_set_free(zeros);
-  assert(no_dep != isl_bool_error);
-  return no_dep == isl_bool_true;
+  return are_zero;
+}
+
+static isl_bool
+_band_carries_no_dep(__isl_keep isl_schedule_node *band,
+                     __isl_keep isl_union_map *dep) {
+  // A scop built from Polly's jscop has no dependences (nullptr).
+  if (!dep)
+    return isl_bool_true;
+  isl_bool no_dep = isl_union_map_is_empty(dep);
+  if (no_dep != isl_bool_false)
+    return no_dep;
+  isl_union_set *deltas = _deltas_at_band(band, dep);
+  no_dep = isl_union_set_is_empty(deltas);
+  if (no_dep != isl_bool_false) {
+    isl_union_set_free(deltas);
+    return no_dep;
+  }
+  isl_size depth = isl_schedule_node_get_schedule_depth(band);
+  return _inner_deltas_are_zero(deltas, depth);
 }
 
 static bool
@@ -891,11 +900,13 @@ ccScop::_pragma_is_legal(__isl_keep isl_schedule_node *node, void *user) {
   if (not _is_pragma_mark(node))
     return isl_bool_true;
   isl_schedule_node *band = _marked_node(node);
-  bool legal = isl_schedule_node_get_type(band) == isl_schedule_node_band;
+  isl_bool legal =
+      isl_bool_ok(isl_schedule_node_get_type(band) == isl_schedule_node_band);
   for (isl_union_map *dep : {scop->dep_flow, scop->war, scop->waw})
-    legal = legal and _band_carries_no_dep(band, dep);
+    if (legal == isl_bool_true)
+      legal = _band_carries_no_dep(band, dep);
   isl_schedule_node_free(band);
-  return legal ? isl_bool_true : isl_bool_false;
+  return legal;
 }
 
 /* A transformation may invalidate a pragma set earlier, anywhere in the tree,
